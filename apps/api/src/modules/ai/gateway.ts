@@ -1,3 +1,4 @@
+import Anthropic from '@anthropic-ai/sdk';
 import { CharacterDefinition, ChatMessage, SupportedLanguage } from '@kac/shared';
 import { config } from '../../config.js';
 import { getGeminiClient } from './geminiClient.js';
@@ -22,6 +23,29 @@ export interface ModelCall {
 }
 
 const REQUEST_TIMEOUT_MS = 60_000;
+
+/**
+ * Room for Claude's thinking as well as the reply: on current Claude models
+ * thinking is always on and counts toward max_tokens, so a small cap can leave
+ * no text at all. Reply length is set by the instructions, not this cap.
+ */
+const CLAUDE_MIN_MAX_TOKENS = 4096;
+
+let anthropicClient: Anthropic | null = null;
+function getAnthropicClient(apiKey: string): Anthropic {
+  // callModel() already retries transient errors, so the SDK does not.
+  const workspaceId = config.ai.anthropicWorkspaceId;
+  anthropicClient ??= new Anthropic({
+    apiKey,
+    maxRetries: 0,
+    timeout: REQUEST_TIMEOUT_MS,
+    ...(workspaceId ? { defaultHeaders: { 'anthropic-workspace-id': workspaceId } } : {}),
+  });
+  return anthropicClient;
+}
+
+type ClaudeImageType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+const CLAUDE_IMAGE_TYPES: string[] = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
 /** True when a real provider is configured; false means mock replies. */
 export function hasRealProvider(): boolean {
@@ -109,28 +133,48 @@ async function requestModel(call: ModelCall): Promise<string> {
   }
 
   if (provider === 'anthropic') {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      signal,
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: maxTokens,
-        temperature,
-        system: call.system,
-        messages: userFirst.map((m) => ({ role: m.role, content: m.content })),
-      }),
+    const messages: Anthropic.Beta.BetaMessageParam[] = userFirst.map((m) => {
+      if (m.role === 'user' && m.image && CLAUDE_IMAGE_TYPES.includes(m.image.mimeType)) {
+        return {
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: {
+                type: 'base64',
+                media_type: m.image.mimeType as ClaudeImageType,
+                data: m.image.base64,
+              },
+            },
+            { type: 'text', text: m.content || '(photo)' },
+          ],
+        };
+      }
+      return { role: m.role, content: m.content };
     });
-    if (!res.ok) throw new ProviderError(provider, res.status, await res.text());
 
-    const data = (await res.json()) as { content?: Array<{ type?: string; text?: string }> };
-    const text = data.content
-      ?.filter((b) => b.type === 'text')
-      .map((b) => b.text ?? '')
+    // No temperature: current Claude models reject sampling parameters.
+    // Effort "low" suits short, warm chat replies and keeps them quick.
+    // Server-side fallbacks: if a safety classifier declines, the API retries
+    // the same request on a suitable model instead of failing the reply.
+    const response = await getAnthropicClient(apiKey).beta.messages.create(
+      {
+        model,
+        max_tokens: Math.max(maxTokens, CLAUDE_MIN_MAX_TOKENS),
+        output_config: { effort: 'low' },
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        system: call.system,
+        messages,
+      },
+      { signal },
+    );
+    if (response.stop_reason === 'refusal') {
+      throw new ProviderError(provider, 200, 'declined to answer');
+    }
+    const text = response.content
+      .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+      .map((b) => b.text)
       .join('')
       .trim();
     if (!text) throw new ProviderError(provider, 200, 'empty response');

@@ -14,6 +14,7 @@
     "db:seed": "node scripts/with-root-env.mjs tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "@google/genai": "^3.8.0",
     "@kac/shared": "*",
     "@prisma/client": "^6.5.0",

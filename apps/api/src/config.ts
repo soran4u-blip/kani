@@ -40,6 +40,11 @@ export const config = {
     apiKey: aiApiKey,
     model: aiModel,
     baseUrl: process.env.AI_BASE_URL ?? '',
+    /**
+     * Claude only: needed when AI_API_KEY is an organization-wide key that is
+     * not tied to one workspace; names the workspace the requests belong to.
+     */
+    anthropicWorkspaceId: process.env.ANTHROPIC_WORKSPACE_ID ?? '',
     /** Model used to pick out memories; defaults to AI_MODEL. A small, cheap model is enough. */
     memoryModel: process.env.AI_MEMORY_MODEL || aiModel,
   },
