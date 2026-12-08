@@ -73,6 +73,15 @@ export class ApiError extends Error {
   }
 }
 
+/** The device's time zone (e.g. "Asia/Baghdad"), so the companion knows the user's local time. */
+export function deviceTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -85,6 +94,8 @@ async function request<T>(
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
+  const timeZone = deviceTimeZone();
+  if (timeZone) headers['X-Time-Zone'] = timeZone;
 
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,

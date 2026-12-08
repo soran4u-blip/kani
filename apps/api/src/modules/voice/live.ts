@@ -19,6 +19,7 @@ import { buildCharacterSystemPrompt } from '../ai/promptBuilder.js';
 import { extractMemories } from '../memory/extractor.js';
 import { recallMemories } from '../memory/recall.js';
 import { extractPlanActions } from '../memory/planExtractor.js';
+import { userClockFor } from '../ai/userClock.js';
 
 const GEMINI_LIVE_VOICES: Record<string, string> = {
   warm: 'Kore',
@@ -126,6 +127,7 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
       language,
       profileSummary: profile?.summary,
       planItems: user.planItems,
+      clock: userClockFor(url.searchParams.get('tz'), history),
       story: storyOfDayFor(
         new Date().toISOString().slice(0, 10),
         language,

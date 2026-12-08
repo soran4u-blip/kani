@@ -8,10 +8,30 @@ import {
   UserProfile,
   isReadingArchetype,
 } from '@kac/shared';
+import type { UserClock } from './userClock.js';
 
 /** True from 18 to 24 March, the days around Newroz (21 March). */
 function isNewrozWeek(date: Date): boolean {
   return date.getUTCMonth() === 2 && date.getUTCDate() >= 18 && date.getUTCDate() <= 24;
+}
+
+/** What the companion should know about the user's time and their return. */
+function clockLines(clock: UserClock | undefined): string[] {
+  if (!clock) return [];
+  const lines = [`The user's local time is ${clock.localTime} (${clock.partOfDay}). Greet and talk in a way that fits their time of day.`];
+  if (clock.partOfDay === 'late night') {
+    lines.push(
+      'It is late night for them. You are a little sleepy: keep replies extra short and calm, and gently suggest rest when it fits. If they are upset or need help, stay fully with them instead.',
+    );
+  }
+  if (clock.daysAway !== undefined && clock.daysAway >= 2) {
+    lines.push(
+      clock.daysAway >= 7
+        ? `They are back after about ${clock.daysAway} days away. You are truly glad to see them: welcome them back warmly, maybe mention you kept the tea warm or the valley quiet for them. Never make them feel guilty for being away.`
+        : `They are back after ${clock.daysAway} days away. Be happy they returned, maybe mention you kept the tea warm. Never make them feel guilty for being away.`,
+    );
+  }
+  return lines;
 }
 
 /**
@@ -70,10 +90,12 @@ export function buildCharacterSystemPrompt(params: {
   planItems?: PlanItem[];
   /** Items the app saved or ticked off from the user's latest message. */
   planChanges?: { added: PlanItem[]; completed: PlanItem[] };
+  /** The user's local time and days since they last wrote, when the app sent its time zone. */
+  clock?: UserClock;
   /** Today's Zagros micro-story chapter for the companion. */
   story?: CompanionStory;
 }): string {
-  const { character, user, memories, language, profileSummary, planItems, planChanges, story } = params;
+  const { character, user, memories, language, profileSummary, planItems, planChanges, story, clock } = params;
   const chosenName = user.companionName?.trim();
   const nameLine = chosenName
     ? `You are ${chosenName}: the user chose this name for you (your original name is ${character.name.en} / ${character.name.ckb}). Always answer to ${chosenName}.`
@@ -109,7 +131,8 @@ export function buildCharacterSystemPrompt(params: {
     ...(story
       ? [`Today's life in your Zagros valley (${story.title}): ${story.body}`]
       : []),
-    ...(isNewrozWeek(new Date())
+    ...clockLines(clock),
+    ...((clock ? clock.isNewrozWeek : isNewrozWeek(new Date()))
       ? ['It is Newroz week: the valley is celebrating spring and the new year. Share the joy lightly if it fits.']
       : []),
     '',

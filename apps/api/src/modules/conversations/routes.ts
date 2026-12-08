@@ -133,6 +133,7 @@ conversationsRouter.post(
         content: parsed.data.content,
         image: parsed.data.image,
         language: parsed.data.language ?? owned.user.preferredLanguage,
+        timeZone: req.header('x-time-zone'),
       });
       res.status(201).json({
         ...result,
@@ -174,6 +175,7 @@ conversationsRouter.post(
         content: parsed.data.content,
         image: parsed.data.image,
         language: parsed.data.language ?? owned.user.preferredLanguage,
+        timeZone: req.header('x-time-zone'),
       });
       for (const chunk of result.assistantMessage.content.split(/(\s+)/)) {
         send({ type: 'delta', text: chunk });

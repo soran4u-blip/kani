@@ -16,6 +16,7 @@ import { generateCompanionReply, ImageAttachment } from '../ai/gateway.js';
 import { extractMemories } from '../memory/extractor.js';
 import { extractPlanActions } from '../memory/planExtractor.js';
 import { recallMemories } from '../memory/recall.js';
+import { userClockFor } from '../ai/userClock.js';
 
 const HISTORY_FOR_REPLY = 30;
 /** How long the reply waits for plan capture before going ahead without it. */
@@ -41,8 +42,10 @@ export async function runExchange(params: {
   content: string;
   image?: ImageAttachment;
   language: SupportedLanguage;
+  /** IANA time zone from the app (e.g. "Asia/Baghdad"), if it sent one. */
+  timeZone?: string;
 }): Promise<ExchangeResult> {
-  const { conversation, user, content, image, language } = params;
+  const { conversation, user, content, image, language, timeZone } = params;
   const character = getCharacterById(conversation.characterId) ?? COMPANION;
 
   const [history, memories, profile] = await Promise.all([
@@ -102,6 +105,7 @@ export async function runExchange(params: {
         planItems: earlyPlans?.next ?? user.planItems,
         planChanges,
         story: todayStory,
+        clock: userClockFor(timeZone, history),
       }),
       history,
       userMessage: content,
