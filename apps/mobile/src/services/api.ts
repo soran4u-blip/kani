@@ -23,6 +23,7 @@ import {
   VibeDimension,
   WeeklyRecap,
 } from '@kac/shared';
+import { weatherLocation } from './location';
 
 /** What the valley loads when it opens. */
 export interface TodayResponse {
@@ -114,6 +115,8 @@ async function request<T>(
   }
   const timeZone = deviceTimeZone();
   if (timeZone) headers['X-Time-Zone'] = timeZone;
+  const location = weatherLocation();
+  if (location) headers['X-User-Location'] = location;
 
   const res = await fetch(`${BASE_URL}${path}`, {
     ...options,

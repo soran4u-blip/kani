@@ -810,6 +810,15 @@ export const COMPANION_STRINGS = {
     en: 'Voice is not available yet. Please type instead.',
   },
   speakReplies: { ckb: 'وەڵامەکان بە دەنگ', en: 'Speak replies' },
+  weatherSetting: { ckb: 'کەشوهەوای شوێنەکەم', en: 'Weather where I am' },
+  weatherHelp: {
+    ckb: '{name} کەشوهەوای ئێستای ناوچەکەت دەزانێت. تەنها شوێنێکی نزیکەیی (نزیکەی ١٠ کیلۆمەتر) بەکاردێت و پاشەکەوت ناکرێت.',
+    en: '{name} knows the current weather in your area. Only a rough location (about 10 km) is used, and it is not stored.',
+  },
+  weatherDenied: {
+    ckb: 'ڕێگەی شوێن نەدرا، بۆیە کەشوهەوا کار ناکات. دەتوانیت لە ڕێکخستنەکانی ئامێرەکەتدا ڕێگە بدەیت.',
+    en: 'Location was not allowed, so weather is off. You can allow it in your device settings.',
+  },
   continue: { ckb: 'بەردەوام بە', en: 'Continue' },
   save: { ckb: 'پاشەکەوت', en: 'Save' },
   off: { ckb: 'کوژاوە', en: 'Off' },

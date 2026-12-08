@@ -17,6 +17,7 @@ import { extractMemories } from '../memory/extractor.js';
 import { extractPlanActions } from '../memory/planExtractor.js';
 import { recallMemories } from '../memory/recall.js';
 import { userClockFor } from '../ai/userClock.js';
+import { parseUserLocation, weatherFor } from '../ai/weather.js';
 
 const HISTORY_FOR_REPLY = 30;
 /** How long the reply waits for plan capture before going ahead without it. */
@@ -44,8 +45,12 @@ export async function runExchange(params: {
   language: SupportedLanguage;
   /** IANA time zone from the app (e.g. "Asia/Baghdad"), if it sent one. */
   timeZone?: string;
+  /** "lat,lon" from the app, sent only when the user turned on weather. Never stored. */
+  location?: string;
 }): Promise<ExchangeResult> {
   const { conversation, user, content, image, language, timeZone } = params;
+  // Looked up alongside everything else; never holds up the reply for long.
+  const weatherPromise = weatherFor(parseUserLocation(params.location));
   const character = getCharacterById(conversation.characterId) ?? COMPANION;
 
   const [history, memories, profile] = await Promise.all([
@@ -106,6 +111,7 @@ export async function runExchange(params: {
         planChanges,
         story: todayStory,
         clock: userClockFor(timeZone, history),
+        weather: await weatherPromise,
       }),
       history,
       userMessage: content,

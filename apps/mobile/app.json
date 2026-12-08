@@ -30,6 +30,12 @@
         }
       ],
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow $(PRODUCT_NAME) to use your approximate location so your companion knows the weather where you are."
+        }
+      ],
+      [
         "expo-notifications",
         {
           "color": "#6E9A48"

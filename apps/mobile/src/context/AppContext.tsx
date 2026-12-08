@@ -48,6 +48,7 @@ import {
   scheduleCheckins,
 } from '../services/checkins';
 import { Recording, playAudio, speakOnDevice, stopSpeaking } from '../services/voice';
+import { loadWeatherSetting, setWeatherEnabled } from '../services/location';
 
 const STORAGE_KEYS = {
   token: 'kac.token',
@@ -195,6 +196,10 @@ interface AppContextValue {
   transcribe: (recording: Recording) => Promise<string | null>;
   speakReplies: boolean;
   toggleSpeakReplies: () => void;
+  /** Whether the companion may know the weather where the user is. */
+  weatherOn: boolean;
+  /** Turns weather on or off; resolves false if location was refused. */
+  setWeatherOn: (on: boolean) => Promise<boolean>;
   /** True while the companion is speaking a reply aloud. */
   speaking: boolean;
   /** Speaks text in the chosen voice (server voice when available, else the phone's). */
@@ -239,6 +244,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [planSyncTick, setPlanSyncTick] = useState(0);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus | null>(null);
   const [speakReplies, setSpeakReplies] = useState(false);
+  const [weatherOn, setWeatherOnState] = useState(false);
+
+  useEffect(() => {
+    loadWeatherSetting()
+      .then(setWeatherOnState)
+      .catch(() => undefined);
+  }, []);
   const [speaking, setSpeaking] = useState(false);
 
   // Refs let actions that run back to back (open chat, then send) see the latest values.
@@ -807,6 +819,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const setWeatherOn = async (on: boolean): Promise<boolean> => {
+    const result = await setWeatherEnabled(on);
+    setWeatherOnState(result);
+    return result === on;
+  };
+
   const toggleSpeakReplies = () => {
     const next = !speakReplies;
     setSpeakReplies(next);
@@ -1183,6 +1201,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       transcribe,
       speakReplies,
       toggleSpeakReplies,
+      weatherOn,
+      setWeatherOn,
       speaking,
       speak,
     }),
@@ -1194,6 +1214,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       planSyncTick,
       voiceStatus,
       speakReplies,
+      weatherOn,
       speaking,
       sendingMessage,
       lastPlantedMemory,

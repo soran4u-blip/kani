@@ -11,6 +11,7 @@ import {
   isReadingArchetype,
 } from '@kac/shared';
 import type { UserClock } from './userClock.js';
+import { UserWeather, weatherLine } from './weather.js';
 
 /** True from 18 to 24 March, the days around Newroz (21 March). */
 function isNewrozWeek(date: Date): boolean {
@@ -99,8 +100,10 @@ export function buildCharacterSystemPrompt(params: {
   clock?: UserClock;
   /** Today's Zagros micro-story chapter for the companion. */
   story?: CompanionStory;
+  /** Current weather where the user is, when they turned on weather and it could be looked up. */
+  weather?: UserWeather;
 }): string {
-  const { character, user, memories, language, profileSummary, planItems, planChanges, story, clock } = params;
+  const { character, user, memories, language, profileSummary, planItems, planChanges, story, clock, weather } = params;
   const chosenName = user.companionName?.trim();
   const nameLine = chosenName
     ? `You are ${chosenName}: the user chose this name for you (your original name is ${character.name.en} / ${character.name.ckb}). Always answer to ${chosenName}.`
@@ -137,6 +140,7 @@ export function buildCharacterSystemPrompt(params: {
       ? [`Today's life in your Zagros valley (${story.title}): ${story.body}`]
       : []),
     ...clockLines(clock),
+    ...weatherLine(weather),
     ...((clock ? clock.isNewrozWeek : isNewrozWeek(new Date()))
       ? ['It is Newroz week: the valley is celebrating spring and the new year. Share the joy lightly if it fits.']
       : []),

@@ -51,8 +51,20 @@ export function VoiceScreen() {
     speaking,
     speakReplies,
     toggleSpeakReplies,
+    weatherOn,
+    setWeatherOn,
     setScreen,
   } = useApp();
+  const [weatherNote, setWeatherNote] = useState<string | null>(null);
+  const [weatherBusy, setWeatherBusy] = useState(false);
+
+  const toggleWeather = async (on: boolean) => {
+    setWeatherBusy(true);
+    setWeatherNote(null);
+    const ok = await setWeatherOn(on);
+    setWeatherBusy(false);
+    if (on && !ok) setWeatherNote(COMPANION_STRINGS.weatherDenied[language]);
+  };
   const [voiceId, setVoiceId] = useState(user?.voiceId ?? DEFAULT_VOICE_ID);
   const [claimEmail, setClaimEmail] = useState('');
   const [claimPassword, setClaimPassword] = useState('');
@@ -150,6 +162,16 @@ export function VoiceScreen() {
               <Text style={styles.rowLabel}>{s.speakReplies[language]}</Text>
               <Switch value={speakReplies} onValueChange={toggleSpeakReplies} />
             </View>
+
+            <View style={[styles.row, isRTL && styles.rowRtl]}>
+              <Text style={styles.rowLabel}>{s.weatherSetting[language]}</Text>
+              <Switch
+                value={weatherOn}
+                disabled={weatherBusy}
+                onValueChange={(on) => void toggleWeather(on)}
+              />
+            </View>
+            <Text style={[styles.note, isRTL && styles.rtl]}>{weatherNote ?? t(s.weatherHelp)}</Text>
 
             <Text style={[styles.sectionTitle, isRTL && styles.rtl]}>{s.checkinTime[language]}</Text>
             <Text style={[styles.subtitle, isRTL && styles.rtl]}>{t(s.checkinHelp)}</Text>

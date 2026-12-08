@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import type { SupportedLanguage } from '@kac/shared';
 import { BASE_URL, deviceTimeZone } from './api';
+import { weatherLocation } from './location';
 
 export type LiveVoiceState = 'idle' | 'connecting' | 'listening' | 'speaking' | 'error';
 
@@ -13,7 +14,9 @@ function resolveLiveWsUrl(
   const convParam = conversationId ? `&conversationId=${encodeURIComponent(conversationId)}` : '';
   const timeZone = deviceTimeZone();
   const tzParam = timeZone ? `&tz=${encodeURIComponent(timeZone)}` : '';
-  const path = `/api/voice/live?token=${encodeURIComponent(token)}&language=${encodeURIComponent(language)}${convParam}${tzParam}`;
+  const location = weatherLocation();
+  const locParam = location ? `&loc=${encodeURIComponent(location)}` : '';
+  const path = `/api/voice/live?token=${encodeURIComponent(token)}&language=${encodeURIComponent(language)}${convParam}${tzParam}${locParam}`;
   if (BASE_URL) {
     return BASE_URL.replace(/^http/i, 'ws') + path;
   }

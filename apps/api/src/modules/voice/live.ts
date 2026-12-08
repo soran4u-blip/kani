@@ -20,6 +20,7 @@ import { extractMemories } from '../memory/extractor.js';
 import { recallMemories } from '../memory/recall.js';
 import { extractPlanActions } from '../memory/planExtractor.js';
 import { userClockFor } from '../ai/userClock.js';
+import { parseUserLocation, weatherFor } from '../ai/weather.js';
 
 const GEMINI_LIVE_VOICES: Record<string, string> = {
   warm: 'Kore',
@@ -101,10 +102,11 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
   }
   activeConvId = activeConversation.id;
 
-  const [memories, profile, history] = await Promise.all([
+  const [memories, profile, history, weather] = await Promise.all([
     repo().listMemories(user.id, COMPANION.id),
     repo().getProfileSummary(user.id),
     repo().listMessages(activeConvId, 12),
+    weatherFor(parseUserLocation(url.searchParams.get('loc'))),
   ]);
   const recentHistory = history.slice(-8);
   const historyContext = recentHistory
@@ -128,6 +130,7 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
       profileSummary: profile?.summary,
       planItems: user.planItems,
       clock: userClockFor(url.searchParams.get('tz'), history),
+      weather,
       story: storyOfDayFor(
         new Date().toISOString().slice(0, 10),
         language,
