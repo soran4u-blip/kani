@@ -22,8 +22,8 @@ export function AuthConsentScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isAdult, setIsAdult] = useState(true);
-  const [aiAccepted, setAiAccepted] = useState(true);
+  const [isAdult, setIsAdult] = useState(false);
+  const [aiAccepted, setAiAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
