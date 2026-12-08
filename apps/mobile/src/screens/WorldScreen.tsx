@@ -27,15 +27,10 @@ import {
   VALLEY_PROPS,
   VALLEY_STRINGS,
   Homecoming,
-  daysAwaySince,
-  homecomingFor,
-  isNewroz,
+  buildValleyState,
   PlanItem,
-  seasonFor,
-  timeOfDayFor,
   unlockedAccessories,
   valleyEnergyFor,
-  valleyObjectsFor,
   vitalityForQuests,
 } from '@kac/shared';
 import { CompanionAvatar } from '../components/CompanionAvatar';
@@ -195,31 +190,21 @@ export function WorldScreen() {
     return () => clearTimeout(t);
   }, [lastPlantedMemory]);
 
-  // Welcome the user back after a few days away, then remember this visit.
+  // The previous visit (null on the very first one), read once; this visit is saved.
   // Being away never costs anything: the valley only celebrates the return.
   const userId = user?.id;
+  const [previousVisit, setPreviousVisit] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     if (!userId) return;
     const key = `kac.lastValleyVisit.${userId}`;
     let cancelled = false;
-    let hide: ReturnType<typeof setTimeout> | undefined;
-    let calm: ReturnType<typeof setTimeout> | undefined;
     (async () => {
       const last = await AsyncStorage.getItem(key).catch(() => null);
-      const visitNow = new Date();
-      await AsyncStorage.setItem(key, visitNow.toISOString()).catch(() => undefined);
-      const welcome = homecomingFor(daysAwaySince(last, visitNow), visitNow);
-      if (cancelled || !welcome) return;
-      setHomecoming(welcome);
-      setMoodOverride('celebrate');
-      calm = setTimeout(() => setMoodOverride(null), 2600);
-      if (welcome.relightLanterns) setRelightTick((n) => n + 1);
-      hide = setTimeout(() => setHomecoming(null), 9000);
+      await AsyncStorage.setItem(key, new Date().toISOString()).catch(() => undefined);
+      if (!cancelled) setPreviousVisit(last);
     })();
     return () => {
       cancelled = true;
-      if (hide) clearTimeout(hide);
-      if (calm) clearTimeout(calm);
     };
   }, [userId]);
 
@@ -228,10 +213,43 @@ export function WorldScreen() {
     setTimeout(() => setNotice((n) => (n === text ? null : n)), 3500);
   };
 
-  const season = seasonFor(now);
-  const time = timeOfDayFor(now);
-  const newroz = isNewroz(now);
+  const stats = useMemo(
+    () =>
+      today?.stats ?? {
+        journalEntries: 0,
+        visitDays: 1,
+        goals: memories.filter((m) => m.isActive && m.category === 'goal').length,
+        memories: memories.filter((m) => m.isActive).length,
+      },
+    [today?.stats, memories],
+  );
+
+  // Everything the valley shows comes from this one state.
+  const valley = useMemo(
+    () => buildValleyState({ memories, stats, lastVisitAt: previousVisit, now }),
+    [memories, stats, previousVisit, now],
+  );
+  const { season, timeOfDay: time, newroz, objects, earned, next } = valley;
   const darkSky = time === 'night';
+
+  // Celebrate a return once per visit, then let the card go.
+  // The clock ticks every minute and rebuilds the state, so the timers live in
+  // refs and are cleared only when the screen closes.
+  const welcomedRef = useRef(false);
+  const welcomeTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => {
+    const welcome = valley.homecoming;
+    if (!welcome || welcomedRef.current) return;
+    welcomedRef.current = true;
+    setHomecoming(welcome);
+    setMoodOverride('celebrate');
+    if (welcome.relightLanterns) setRelightTick((n) => n + 1);
+    welcomeTimers.current.push(
+      setTimeout(() => setMoodOverride(null), 2600),
+      setTimeout(() => setHomecoming(null), 9000),
+    );
+  }, [valley.homecoming]);
+  useEffect(() => () => welcomeTimers.current.forEach(clearTimeout), []);
   const hasCampfire = useMemo(
     () => placedProps.some((p) => p.id === 'campfire'),
     [placedProps],
@@ -290,21 +308,9 @@ export function WorldScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planSyncTick]);
 
-  const stats = useMemo(
-    () =>
-      today?.stats ?? {
-        journalEntries: 0,
-        visitDays: 1,
-        goals: memories.filter((m) => m.isActive && m.category === 'goal').length,
-        memories: memories.filter((m) => m.isActive).length,
-      },
-    [today?.stats, memories],
-  );
   const valleyEnergy = useMemo(() => valleyEnergyFor(stats), [stats]);
-  const objects = useMemo(() => valleyObjectsFor(memories, now), [memories, now]);
   const openMemory = objects.find((o) => o.memoryId === openMemoryId);
   const decorationRule = DECORATION_RULES.find((r) => r.id === openDecoration);
-  const next = today?.next;
 
   const unlockedSet = useMemo(() => new Set(unlockedAccessories(stats)), [stats]);
 
@@ -477,7 +483,7 @@ export function WorldScreen() {
           mode={viewMode}
           focusTarget={focusTarget}
           objects={objects}
-          decorations={today?.earned ?? []}
+          decorations={earned}
           placedProps={placedProps}
           spiritPulseTick={spiritPulseTick}
           relightTick={relightTick}
