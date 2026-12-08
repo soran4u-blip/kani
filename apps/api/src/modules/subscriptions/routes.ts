@@ -66,20 +66,13 @@ subscriptionsRouter.post(
 
     const userId = req.auth!.userId;
     const existing = await repo().getSubscription(userId);
-    const isPremium = false;
-
     const updated: SubscriptionRecord = {
       id: existing?.id ?? newId('sub'),
       userId,
-      tier: parsed.data.tier,
+      tier: 'free',
       status: 'active',
-      dailyMessageLimit: isPremium ? 500 : 25,
-      voiceMinutesAllocated: isPremium ? 60 : 0,
-      currentPeriodEnd: isPremium
-        ? new Date(
-            Date.now() + (parsed.data.tier === 'premium_annual' ? 365 : 30) * 24 * 60 * 60 * 1000,
-          ).toISOString()
-        : undefined,
+      dailyMessageLimit: 25,
+      voiceMinutesAllocated: 0,
     };
 
     await repo().saveSubscription(updated);
