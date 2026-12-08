@@ -229,6 +229,9 @@ export function MountainSpirit({
           : 1;
     leftEye.current?.scale.set(1, eyeScaleY, 1);
     rightEye.current?.scale.set(1, eyeScaleY, 1);
+    // Pupils follow the eyelids so a blink reads as a complete eye closure.
+    leftPupil.current?.scale.set(1, eyeScaleY, 1);
+    rightPupil.current?.scale.set(1, eyeScaleY, 1);
 
     // Gaze drift
     if (mood === 'thinking') {
@@ -298,6 +301,21 @@ export function MountainSpirit({
             <sphereGeometry args={[0.38, 18, 14]} />
             <meshStandardMaterial color={palette.bodyShadow} roughness={0.86} />
           </mesh>
+
+          {/* Tiny moss flecks give the soft stone silhouette a more organic finish. */}
+          {[
+            [-0.22, 0.19, 0.285],
+            [0.22, 0.22, 0.285],
+            [-0.27, 0.04, 0.235],
+            [0.27, 0.08, 0.235],
+            [-0.12, -0.015, 0.34],
+            [0.13, -0.005, 0.34],
+          ].map(([x, y, z], i) => (
+            <mesh key={i} position={[x, y, z]} scale={i % 2 === 0 ? 1 : 0.78}>
+              <dodecahedronGeometry args={[0.024, 0]} />
+              <meshStandardMaterial color={palette.mantle} roughness={0.95} />
+            </mesh>
+          ))}
 
           {/* Mossy shoulder mantle / collar */}
           <mesh position={[0, 0.33, 0]} rotation={[Math.PI / 2 + 0.08, 0, 0]} castShadow>
