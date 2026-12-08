@@ -1392,7 +1392,7 @@ export function WorldScreen() {
                     }}
                   >
                     <Text style={styles.cardActionMuted}>
-                      {language === 'ckb' ? 'سڕینەوە' : 'Cancel'}
+                      {language === 'ckb' ? 'هەڵوەشاندنەوە' : 'Cancel'}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -1498,7 +1498,7 @@ export function WorldScreen() {
                     }}
                   >
                     <Text style={styles.cardActionMuted}>
-                      {language === 'ckb' ? 'سڕینەوە' : 'Cancel'}
+                      {language === 'ckb' ? 'هەڵوەشاندنەوە' : 'Cancel'}
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.sendPill} onPress={handleSendVoice}>

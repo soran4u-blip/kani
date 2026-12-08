@@ -124,8 +124,8 @@ export interface DecorationRule {
 export const DECORATION_RULES: DecorationRule[] = [
   {
     id: 'bench',
-    name: { ckb: 'کورسی دانیشتن', en: 'A bench' },
-    howEarned: { ckb: 'یەکەم تێبینی ڕۆژژمێرەکەت', en: 'Your first journal entry' },
+    name: { ckb: 'کورسیی درێژ', en: 'A bench' },
+    howEarned: { ckb: 'یەکەم تێبینیی ڕۆژنووسەکەت', en: 'Your first journal entry' },
     stat: 'journalEntries',
     needed: 1,
   },
@@ -146,7 +146,7 @@ export const DECORATION_RULES: DecorationRule[] = [
   {
     id: 'swing',
     name: { ckb: 'جۆلانە', en: 'A swing' },
-    howEarned: { ckb: 'پێنج تێبینی لە ڕۆژژمێردا', en: '5 journal entries' },
+    howEarned: { ckb: 'پێنج تێبینی لە ڕۆژنووسدا', en: '5 journal entries' },
     stat: 'journalEntries',
     needed: 5,
   },
@@ -196,7 +196,7 @@ export const DAILY_FALLBACKS: Array<{ line: LocalizedText; activity: LocalizedTe
     activity: { ckb: 'شتێک کە ئەمڕۆ پێی دڵخۆش بوویت', en: 'One thing that made you smile today' },
   },
   {
-    line: { ckb: 'چیاکان هێواش گەورە دەبن، تۆش وا.', en: 'Mountains grow slowly, and so do you.' },
+    line: { ckb: 'چیاکان هێواش گەورە دەبن، تۆش هەروا.', en: 'Mountains grow slowly, and so do you.' },
     activity: { ckb: 'کەسێک کە دەتەوێت سوپاسی بکەیت', en: 'Someone you would like to thank' },
   },
   {
@@ -204,11 +204,11 @@ export const DAILY_FALLBACKS: Array<{ line: LocalizedText; activity: LocalizedTe
     activity: { ckb: 'یەک کار کە سبەی دەتەوێت بیکەیت', en: 'One thing you want to do tomorrow' },
   },
   {
-    line: { ckb: 'تۆ زیاتر لەوە بەهێزیت کە بیری لێ دەکەیتەوە.', en: 'You are stronger than you think.' },
+    line: { ckb: 'تۆ لەوە بەهێزتریت کە وا دەزانیت.', en: 'You are stronger than you think.' },
     activity: { ckb: 'کاتێک کە شانازیت بە خۆتەوە کرد', en: 'A time you were proud of yourself' },
   },
   {
-    line: { ckb: 'پیاسەیەکی کورت مێشک ڕووناک دەکاتەوە.', en: 'A short walk clears the mind.' },
+    line: { ckb: 'پیاسەیەکی کورت مێشک ساف دەکاتەوە.', en: 'A short walk clears the mind.' },
     activity: { ckb: 'شوێنێک کە هەست بە ئارامی تێیدا دەکەیت', en: 'A place where you feel calm' },
   },
   {
@@ -249,7 +249,7 @@ export const SPIRIT_ACCESSORIES: SpiritAccessory[] = [
   {
     id: 'tea_scarf',
     name: { ckb: 'ملپێچی گەرم', en: 'Warm Scarf' },
-    howUnlocked: { ckb: 'یەکەم تێبینی ڕۆژژمێر', en: 'Your first journal entry' },
+    howUnlocked: { ckb: 'یەکەم تێبینیی ڕۆژنووس', en: 'Your first journal entry' },
     stat: 'journalEntries',
     needed: 1,
   },
@@ -262,8 +262,8 @@ export const SPIRIT_ACCESSORIES: SpiritAccessory[] = [
   },
   {
     id: 'gold_sprout',
-    name: { ckb: 'لقە زێڕینە', en: 'Golden Sprout' },
-    howUnlocked: { ckb: 'دوو ئامانج لە یادەوەری', en: 'Share 2 goals' },
+    name: { ckb: 'چەکەرەی زێڕین', en: 'Golden Sprout' },
+    howUnlocked: { ckb: 'باسکردنی دوو ئامانج', en: 'Share 2 goals' },
     stat: 'goals',
     needed: 2,
   },
@@ -373,7 +373,7 @@ export const VALLEY_PROPS: ValleyPropRule[] = [
   },
   {
     id: 'stone_arch',
-    name: { ckb: 'کێلی بەردین', en: 'Mountain Cairn' },
+    name: { ckb: 'کەڵەکەبەرد', en: 'Mountain Cairn' },
     energyCost: 75,
     defaultSlot: 4,
   },
@@ -424,7 +424,7 @@ export const KURDISH_PROVERBS: Array<{ text: LocalizedText; prompt: LocalizedTex
       en: 'Warm tea tastes sweetest beside gentle conversation.',
     },
     prompt: {
-      ckb: 'ئەمڕۆ چی پشوویەکی پێ بەخشیت؟',
+      ckb: 'ئەمڕۆ چی کەمێک پشووی پێدایت؟',
       en: 'What brought you a quiet pause today?',
     },
   },
@@ -434,7 +434,7 @@ export const KURDISH_PROVERBS: Array<{ text: LocalizedText; prompt: LocalizedTex
       en: 'A distant mountain path is crossed one steady step at a time.',
     },
     prompt: {
-      ckb: 'ئێستا پێویستت بە کام ئارامییە؟',
+      ckb: 'ئێستا پێویستت بە چ جۆرە ئارامییەکە؟',
       en: 'What kind of calm do you need most right now?',
     },
   },
@@ -444,14 +444,14 @@ export const PROP_REACTIONS: Record<ValleyPropId, LocalizedText> = {
   flower_ring: { ckb: 'گوڵە کێوییەکان بۆنی بەهاریان هێنا.', en: 'Wildflowers swirl with spring scent.' },
   samovar: { ckb: 'سەماوەرەکە چایەکی گەرمی ئامادە کرد.', en: 'The brass samovar puffs warm tea steam.' },
   campfire: { ckb: 'ئاگردانەکە گەشایەوە و گەرمی بڵاوکردەوە.', en: 'Warm embers crackle brighter in the dusk.' },
-  pine_grove: { ckb: 'دارە کاژەکان بە بای چیا دەلەرێنەوە.', en: 'Twin pines sway in the mountain breeze.' },
+  pine_grove: { ckb: 'دارە کاژەکان بە بای چیا دەلەرنەوە.', en: 'Twin pines sway in the mountain breeze.' },
   stone_arch: { ckb: 'بەردەکان یادگاری ڕێگاکەت دەپارێزن.', en: 'The cairn hums quietly with steady strength.' },
 };
 
 export const SPIRIT_TAP_LINES: LocalizedText[] = [
   { ckb: 'سڵاو! لە دۆڵەکەتدا لێرەم لەگەڵت.', en: 'Hello! Right here with you in our valley.' },
   { ckb: 'بای چیا ئەمڕۆ زۆر نەرمە.', en: 'The mountain breeze feels gentle today.' },
-  { ckb: 'ئامادەم گوێ لە دڵت بگرم، چەندێک بتەوێت.', en: 'Ready to listen whenever you want to talk.' },
+  { ckb: 'ئامادەم گوێ لە دڵت بگرم، هەر کاتێک بتەوێت.', en: 'Ready to listen whenever you want to talk.' },
 ];
 
 /** Sunstone energy earned from tending your valley across visits, memories, goals, and journals. */
@@ -470,7 +470,7 @@ export const DAILY_QUEST_COPY: Record<
   { title: LocalizedText; reward: number }
 > = {
   talk: {
-    title: { ckb: 'گفتوگۆ یان پەیوەندی دەنگی لەگەڵ {name}', en: 'Say hello or call {name}' },
+    title: { ckb: 'لەگەڵ {name} قسە بکە یان پەیوەندی بکە', en: 'Say hello or call {name}' },
     reward: 10,
   },
   ritual: {
@@ -478,7 +478,7 @@ export const DAILY_QUEST_COPY: Record<
     reward: 10,
   },
   memory: {
-    title: { ckb: 'یادەوەری یان وێنەیەک بچێنە', en: 'Plant a memory or share a photo' },
+    title: { ckb: 'یادەوەرییەک بچێنە یان وێنەیەک بنێرە', en: 'Plant a memory or share a photo' },
     reward: 10,
   },
 };
@@ -590,14 +590,14 @@ export const ZAGROS_STORIES: Array<{
   {
     id: 'firefly_tune',
     keepsakeEmoji: '✨',
-    keepsakeName: { ckb: 'فانۆسی ئەستێرۆکە', en: 'Firefly Lantern' },
-    title: { ckb: 'ئاوازی ئەستێرۆکەکانی ئێوارە', en: 'The Fireflies’ Evening Tune' },
+    keepsakeName: { ckb: 'فانۆسی شەوچرا', en: 'Firefly Lantern' },
+    title: { ckb: 'ئاوازی شەوچراکانی ئێوارە', en: 'The Fireflies’ Evening Tune' },
     body: {
-      ckb: 'ئێوارەی ڕابردوو، کۆمەڵێک ئەستێرۆک لە دەوری {name} کۆبوونەوە وەک ئەوەی چاوەڕێی چیرۆکێکی نوێ بن پێش خەوتن.',
+      ckb: 'ئێوارەی ڕابردوو، کۆمەڵێک شەوچرا لە دەوری {name} کۆبوونەوە وەک ئەوەی چاوەڕێی چیرۆکێکی نوێ بن پێش خەوتن.',
       en: 'Last evening a ring of golden fireflies hovered near {name}’s lantern, swirling in rhythm as if waiting for a bedtime story.',
     },
     question: {
-      ckb: 'چ گۆرانییەک یان دەنگێک ئێستا زوو دڵت ئارام دەکاتەوە؟',
+      ckb: 'چ گۆرانی یان دەنگێک ئەم دواییانە زوو دڵت ئارام دەکاتەوە؟',
       en: 'What song or sound brings you instant calm lately?',
     },
   },
@@ -625,7 +625,7 @@ export const ZAGROS_STORIES: Array<{
       en: '{name} traced the mossy river stones under the wooden bridge, wondering about every traveler who paused there to rest.',
     },
     question: {
-      ckb: 'کام یادگارییەتی خۆش حەز دەکەیت هەمیشە لەگەڵتدا بمێنێتەوە؟',
+      ckb: 'کام یادگاریی خۆشت حەز دەکەیت هەمیشە لەگەڵتدا بمێنێتەوە؟',
       en: 'Which personal memory or lesson do you most want to carry forward?',
     },
   },
@@ -790,19 +790,19 @@ export const COMPANION_STRINGS = {
     ckb: 'سڵاو، من {name}م. خۆشحاڵم کە دەتبینم.',
     en: "Hi, I'm {name}. I'm glad to see you.",
   },
-  journalTitle: { ckb: 'ڕۆژژمێر', en: 'Journal' },
+  journalTitle: { ckb: 'ڕۆژنووس', en: 'Journal' },
   journalEmpty: {
     ckb: 'هێشتا هیچ تێبینییەک نییە. دوای گفتوگۆیەک، {name} دەتوانێت کورتەیەکی بۆ بنووسێت.',
     en: 'No entries yet. After a conversation, {name} can write a short note about it.',
   },
-  saveToJournal: { ckb: 'پاشەکەوت لە ڕۆژژمێر', en: 'Save to journal' },
-  journalSaved: { ckb: 'لە ڕۆژژمێرەکەتدا پاشەکەوت کرا', en: 'Saved to your journal' },
+  saveToJournal: { ckb: 'پاشەکەوت لە ڕۆژنووس', en: 'Save to journal' },
+  journalSaved: { ckb: 'لە ڕۆژنووسەکەتدا پاشەکەوت کرا', en: 'Saved to your journal' },
   journalWriting: { ckb: '{name} دەنووسێت...', en: '{name} is writing...' },
   dailyLineLabel: { ckb: 'وتەی ئەمڕۆ', en: "Today's thought" },
   nextDecoration: { ckb: 'داهاتوو لە دۆڵەکەدا: {item}', en: 'Next in your valley: {item}' },
   decorationEarned: { ckb: 'بەدەستت هێنا: {how}', en: 'Earned for: {how}' },
   checkinTime: { ckb: 'کاتی پرسینەوەی ڕۆژانە', en: 'Daily check-in time' },
-  holdToTalk: { ckb: 'دابگرە و قسە بکە', en: 'Hold to talk' },
+  holdToTalk: { ckb: 'پەنجەی پێوە بگرە و قسە بکە', en: 'Hold to talk' },
   releaseToSend: { ckb: 'بەری بدە بۆ ناردن', en: 'Release to send' },
   transcribing: { ckb: 'گوێ دەگرم...', en: 'Listening...' },
   voiceUnavailable: {
@@ -830,8 +830,8 @@ export const COMPANION_STRINGS = {
   valleyView: { ckb: 'دۆڵەکە', en: 'Valley' },
   talkMode: { ckb: 'گفتوگۆی دەنگی', en: 'Talk' },
   exitTalkMode: { ckb: 'نووسین', en: 'Chat' },
-  thinking: { ckb: '{name} بیردەکاتەوە...', en: '{name} is thinking...' },
-  resetCamera: { ckb: 'سەرەتا', en: 'Center' },
+  thinking: { ckb: '{name} بیر دەکاتەوە...', en: '{name} is thinking...' },
+  resetCamera: { ckb: 'ناوەڕاست', en: 'Center' },
   attachPhoto: { ckb: 'وێنەیەک بنێرە', en: 'Send photo' },
   photoAttached: { ckb: 'وێنە ئامادەیە', en: 'Photo attached' },
   removePhoto: { ckb: 'لابردنی وێنە', en: 'Remove photo' },
@@ -883,8 +883,8 @@ export const COMPANION_STRINGS = {
     en: 'Today: {used} / {limit} messages',
   },
   dailyLimitReached: {
-    ckb: 'گەیشتیتە سنووری ڕۆژانەی پلانی بەخۆڕایی. دەتوانیت بیگۆڕیت بۆ پلانی پریمیم.',
-    en: 'Daily free message limit reached. Upgrade to Premium for 500 daily messages.',
+    ckb: 'گەیشتیتە سنووری نامەی ڕۆژانەی پلانی بەخۆڕایی. سبەی دووبارە دەست پێ دەکاتەوە، و پلانی پریمیۆم بەم زووانە دێت.',
+    en: 'Daily free message limit reached. It resets tomorrow, and Premium is coming soon.',
   },
   planAndUsage: { ckb: 'پلان و سنوور', en: 'Plan & Limits' },
   ritualsTitle: { ckb: 'چالاکییەکانی ئەمڕۆ', en: 'Daily Rituals' },
@@ -897,7 +897,7 @@ export const COMPANION_STRINGS = {
   breatheComplete: { ckb: 'هەست بە ئارامیی چیاکان بکە.', en: 'Steady as the mountains.' },
   startBreathing: { ckb: 'دەستپێکردن (١ خولەک)', en: 'Start 1-Min Calm' },
   stopBreathing: { ckb: 'وەستان', en: 'Pause' },
-  shareReflection: { ckb: 'پاشەکەوت و ناردن بۆ هاوڕێ', en: 'Save & Reflect' },
+  shareReflection: { ckb: 'پاشەکەوت بکە', en: 'Save & Reflect' },
   reflectionPlaceholder: {
     ckb: 'هەستت چۆنە؟ شتێکی کورت بنووسە...',
     en: 'Write a brief thought or gratitude...',
@@ -918,13 +918,13 @@ export const COMPANION_STRINGS = {
   weeklyRituals: { ckb: 'چالاکییەکان', en: 'Rituals' },
   weeklyTopFocus: { ckb: 'بابەتە سەرەکییەکان', en: 'Top Themes' },
   weeklyDownload: { ckb: 'داگرتنی کارتی هەفتە', en: 'Download Recap PNG' },
-  soundscapeOn: { ckb: 'دەنگی سروشت: داگیرساو', en: 'Valley Audio On' },
-  soundscapeOff: { ckb: 'دەنگی سروشت: کوژاوە', en: 'Valley Audio' },
+  soundscapeOn: { ckb: 'دەنگی سروشت: کراوە', en: 'Valley Audio On' },
+  soundscapeOff: { ckb: 'دەنگی سروشت: داخراوە', en: 'Valley Audio' },
   installApp: { ckb: 'دامەزراندنی ئەپ', en: 'Install App' },
   installOnIOS: { ckb: 'زیادکردن بۆ سکرینی ئایفۆن', en: 'Install on iOS' },
   iosInstallTitle: { ckb: 'لە سافارییەوە زیادی بکە', en: 'Add to Home Screen' },
   iosInstallSteps: {
-    ckb: '١. دوگمەی Share دابگرە لە خوارەوە.\n٢. Add to Home Screen هەڵبژێرە.',
+    ckb: '١. لە خوارەوە لە دوگمەی Share بدە.\n٢. Add to Home Screen هەڵبژێرە.',
     en: '1. Tap the Share button in Safari.\n2. Scroll down and tap Add to Home Screen.',
   },
   offlineBanner: {
@@ -947,7 +947,7 @@ export const COMPANION_STRINGS = {
   moreMenu: { ckb: 'زیاتر', en: 'More' },
   pickSpiritColor: { ckb: 'ڕەنگی ڕۆحەکەت هەڵبژێرە', en: 'Choose your spirit color' },
   diaryAfterTalkPrompt: {
-    ckb: 'پەڕەی ڕۆژژمێری ئەمڕۆت بنووسین؟',
+    ckb: 'پەڕەی ڕۆژنووسی ئەمڕۆت بنووسین؟',
     en: 'Save today’s conversation to your Diary?',
   },
   diarySaveNow: { ckb: 'پاشەکەوتی بکە', en: 'Write Diary Page' },
