@@ -385,13 +385,13 @@ function Mountains({ p }: { p: ValleyPalette }) {
       {MOUNTAINS_FAR.map((m, i) => (
         <group key={`far-${i}`} position={[m.x, -0.1, m.z]}>
           <mesh position={[0, m.h / 2, 0]}>
-            <coneGeometry args={[m.r, m.h, 7]} />
-            <meshStandardMaterial color={p.mountainFar} flatShading roughness={1} />
+            <coneGeometry args={[m.r, m.h, 18]} />
+            <meshStandardMaterial color={p.mountainFar} roughness={1} />
           </mesh>
           {p.snowCaps && (
             <mesh position={[0, m.h * 0.84, 0]}>
-              <coneGeometry args={[m.r * 0.34, m.h * 0.34, 7]} />
-              <meshStandardMaterial color="#EFF4F6" flatShading roughness={0.9} />
+              <coneGeometry args={[m.r * 0.34, m.h * 0.34, 18]} />
+              <meshStandardMaterial color="#EFF4F6" roughness={0.9} />
             </mesh>
           )}
         </group>
@@ -399,13 +399,13 @@ function Mountains({ p }: { p: ValleyPalette }) {
       {MOUNTAINS_NEAR.map((m, i) => (
         <group key={`near-${i}`} position={[m.x, 0, m.z]}>
           <mesh position={[0, m.h / 2, 0]} receiveShadow>
-            <coneGeometry args={[m.r, m.h, 6]} />
-            <meshStandardMaterial color={p.mountain} flatShading roughness={0.98} />
+            <coneGeometry args={[m.r, m.h, 16]} />
+            <meshStandardMaterial color={p.mountain} roughness={0.98} />
           </mesh>
           {p.snowCaps && (
             <mesh position={[0, m.h * 0.84, 0]}>
-              <coneGeometry args={[m.r * 0.33, m.h * 0.33, 6]} />
-              <meshStandardMaterial color="#F7F9FA" flatShading roughness={0.85} />
+              <coneGeometry args={[m.r * 0.33, m.h * 0.33, 16]} />
+              <meshStandardMaterial color="#F7F9FA" roughness={0.85} />
             </mesh>
           )}
         </group>
@@ -421,12 +421,12 @@ function House({ p, position }: { p: ValleyPalette; position: [number, number, n
       {/* Stone foundation plinth */}
       <mesh position={[0, 0.06, 0]} receiveShadow>
         <boxGeometry args={[1.68, 0.12, 1.38]} />
-        <meshStandardMaterial color="#9C9588" flatShading roughness={0.95} />
+        <meshStandardMaterial color="#9C9588" roughness={0.95} />
       </mesh>
       {/* Mud-brick walls */}
       <mesh position={[0, 0.56, 0]} castShadow receiveShadow>
         <boxGeometry args={[1.5, 0.94, 1.2]} />
-        <meshStandardMaterial color="#E2CFA9" flatShading roughness={0.9} />
+        <meshStandardMaterial color="#E2CFA9" roughness={0.9} />
       </mesh>
       {/* Exposed cedar roof beams (kârîte) */}
       {[-0.5, -0.17, 0.17, 0.5].map((x) => (
@@ -438,7 +438,7 @@ function House({ p, position }: { p: ValleyPalette; position: [number, number, n
       {/* Flat earthen roof */}
       <mesh position={[0, 1.07, 0]} castShadow receiveShadow>
         <boxGeometry args={[1.68, 0.1, 1.38]} />
-        <meshStandardMaterial color="#9C7A52" flatShading roughness={0.92} />
+        <meshStandardMaterial color="#9C7A52" roughness={0.92} />
       </mesh>
       {/* Carved timber door + arch lintel */}
       <mesh position={[0.35, 0.39, 0.61]} castShadow>
@@ -486,21 +486,21 @@ function TeaHouse({ p, position }: { p: ValleyPalette; position: [number, number
       {/* Stone patio */}
       <mesh position={[0, 0.04, 0.22]} receiveShadow>
         <boxGeometry args={[1.65, 0.08, 1.75]} />
-        <meshStandardMaterial color="#A39B8D" flatShading roughness={0.95} />
+        <meshStandardMaterial color="#A39B8D" roughness={0.95} />
       </mesh>
       {/* Tea house walls */}
       <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
         <boxGeometry args={[1.32, 0.88, 1.02]} />
-        <meshStandardMaterial color="#D9C29A" flatShading roughness={0.9} />
+        <meshStandardMaterial color="#D9C29A" roughness={0.9} />
       </mesh>
       <mesh position={[0, 0.97, 0]} castShadow>
         <boxGeometry args={[1.46, 0.1, 1.16]} />
-        <meshStandardMaterial color="#8A6A45" flatShading roughness={0.9} />
+        <meshStandardMaterial color="#8A6A45" roughness={0.9} />
       </mesh>
       {/* Veranda awning + wooden posts */}
       <mesh position={[0, 0.79, 0.78]} rotation={[0.35, 0, 0]} castShadow>
         <boxGeometry args={[1.36, 0.045, 0.62]} />
-        <meshStandardMaterial color="#2F6B5A" flatShading roughness={0.82} />
+        <meshStandardMaterial color="#2F6B5A" roughness={0.82} />
       </mesh>
       {[-0.58, 0.58].map((x) => (
         <mesh key={x} position={[x, 0.39, 0.98]} castShadow>
@@ -591,14 +591,14 @@ function Stream({ p, season }: { p: ValleyPalette; season: Season }) {
       {RIVER_ROCKS.map(([x, z, s], i) => (
         <mesh key={i} position={[x, 0.04, z]} scale={[s * 1.1, s * 0.65, s * 0.9]} castShadow>
           <dodecahedronGeometry args={[0.12, 0]} />
-          <meshStandardMaterial color="#9A9589" flatShading roughness={0.92} />
+          <meshStandardMaterial color="#9A9589" roughness={0.92} />
         </mesh>
       ))}
       {/* Arched wooden bridge with handrails */}
       <group position={[0, 0.08, -1.0]}>
         <mesh castShadow receiveShadow>
           <boxGeometry args={[0.62, 0.06, 0.92]} />
-          <meshStandardMaterial color="#8A6A45" flatShading roughness={0.85} />
+          <meshStandardMaterial color="#8A6A45" roughness={0.85} />
         </mesh>
         {[-0.28, 0.28].map((x) => (
           <group key={x} position={[x, 0, 0]}>
@@ -650,16 +650,16 @@ function Tree({
       {/* Trunk + root flare */}
       <mesh position={[0, 0.24, 0]} castShadow>
         <cylinderGeometry args={[0.055, 0.095, 0.48, 7]} />
-        <meshStandardMaterial color="#6B4A2E" flatShading roughness={0.9} />
+        <meshStandardMaterial color="#6B4A2E" roughness={0.9} />
       </mesh>
       {/* Layered canopy */}
       <mesh position={[0, 0.64, 0]} castShadow>
         <coneGeometry args={[0.42, 0.62, 7]} />
-        <meshStandardMaterial color={p.foliage} flatShading roughness={0.85} />
+        <meshStandardMaterial color={p.foliage} roughness={0.85} />
       </mesh>
       <mesh position={[0, 0.96, 0]} castShadow>
         <coneGeometry args={[0.31, 0.56, 7]} />
-        <meshStandardMaterial color={p.foliageSecondary} flatShading roughness={0.85} />
+        <meshStandardMaterial color={p.foliageSecondary} roughness={0.85} />
       </mesh>
       {p.blossoms &&
         [
@@ -676,7 +676,7 @@ function Tree({
       {p.snowCaps && !p.blossoms && (
         <mesh position={[0, 1.12, 0]}>
           <coneGeometry args={[0.17, 0.28, 7]} />
-          <meshStandardMaterial color="#F7F9FA" flatShading roughness={0.85} />
+          <meshStandardMaterial color="#F7F9FA" roughness={0.85} />
         </mesh>
       )}
     </group>
@@ -695,15 +695,15 @@ function Stone({ x, z, scale, onPress }: { x: number; z: number; scale: number; 
     <group ref={ref} position={[x, 0, z]} scale={0.1} onClick={onPress}>
       <mesh position={[0, 0.06, 0]} scale={[1.1, 0.48, 0.95]} castShadow receiveShadow>
         <dodecahedronGeometry args={[0.2, 0]} />
-        <meshStandardMaterial color="#AEA99E" flatShading roughness={0.92} />
+        <meshStandardMaterial color="#AEA99E" roughness={0.92} />
       </mesh>
       <mesh position={[0.02, 0.14, -0.02]} scale={[0.75, 0.42, 0.7]} castShadow>
         <dodecahedronGeometry args={[0.16, 0]} />
-        <meshStandardMaterial color="#C2BDB2" flatShading roughness={0.9} />
+        <meshStandardMaterial color="#C2BDB2" roughness={0.9} />
       </mesh>
       <mesh position={[0.02, 0.19, -0.02]} scale={[0.5, 0.25, 0.5]}>
         <dodecahedronGeometry args={[0.11, 0]} />
-        <meshStandardMaterial color="#7BA17A" flatShading roughness={0.9} />
+        <meshStandardMaterial color="#7BA17A" roughness={0.9} />
       </mesh>
     </group>
   );
@@ -943,7 +943,7 @@ function StoryKeepsakes({ chapters }: { chapters: number }) {
     <group position={[-1.55, 0, 1.45]}>
       <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.16, 0.21, 0.28, 7]} />
-        <meshStandardMaterial color="#9E978B" flatShading roughness={0.92} />
+        <meshStandardMaterial color="#9E978B" roughness={0.92} />
       </mesh>
       <mesh position={[0, 0.29, 0]} castShadow>
         <cylinderGeometry args={[0.19, 0.17, 0.04, 7]} />
@@ -968,6 +968,34 @@ function StoryKeepsakes({ chapters }: { chapters: number }) {
       </group>
     </group>
   );
+}
+
+/**
+ * Soft clay finish for the whole valley: matte, non-metallic surfaces. Water,
+ * glass and glowing parts keep their shine. Objects appear as memories grow,
+ * so new materials are picked up every so often.
+ */
+function ClayFinish() {
+  const scene = useThree((state) => state.scene);
+  useEffect(() => {
+    const apply = () =>
+      scene.traverse((object) => {
+        const material = (object as Mesh).material;
+        if (!material) return;
+        for (const m of Array.isArray(material) ? material : [material]) {
+          if (!(m instanceof THREE.MeshStandardMaterial) || m.userData.clay) continue;
+          m.userData.clay = true;
+          const glows = m.emissive.getHex() !== 0 && m.emissiveIntensity > 0.05;
+          if (m.transparent || m.roughness < 0.3 || glows) continue;
+          m.roughness = Math.max(m.roughness, 0.78);
+          m.metalness = Math.min(m.metalness, 0.05);
+        }
+      });
+    apply();
+    const timer = setInterval(apply, 1500);
+    return () => clearInterval(timer);
+  }, [scene]);
+  return null;
 }
 
 export function ValleyScene({
@@ -1009,9 +1037,10 @@ export function ValleyScene({
     <>
       <CameraRig mode={mode} pitch={pitch} zoom={zoom} focusTarget={focusTarget} />
       <color attach="background" args={[p.sky]} />
-      <fog attach="fog" args={[p.fog, 11, 26]} />
+      <fog attach="fog" args={[p.fog, 14, 34]} />
       <ambientLight intensity={p.ambient} />
-      <hemisphereLight args={[p.sky, p.ground, 0.55]} />
+      <hemisphereLight args={[p.sky, p.ground, 0.7]} />
+      <ClayFinish />
       <directionalLight
         position={SUN[time]}
         color={p.sunColor}
@@ -1050,7 +1079,7 @@ export function ValleyScene({
         {/* Central elevated valley clearing */}
         <mesh position={[0, -0.2, 0]} receiveShadow>
           <cylinderGeometry args={[6.2, 6.6, 0.4, 32]} />
-          <meshStandardMaterial color={p.ground} flatShading roughness={1} />
+          <meshStandardMaterial color={p.ground} roughness={1} />
         </mesh>
         <mesh position={[0, 0.006, 1.4]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <circleGeometry args={[3.3, 28]} />

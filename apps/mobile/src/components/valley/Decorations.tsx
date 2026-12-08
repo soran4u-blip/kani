@@ -54,11 +54,11 @@ function Well({ onPress }: { onPress?: Press }) {
       {/* Stone rim + stepped base */}
       <mesh position={[0, 0.04, 0]} receiveShadow>
         <cylinderGeometry args={[0.38, 0.42, 0.08, 12]} />
-        <meshStandardMaterial color="#8F8A80" flatShading roughness={0.95} />
+        <meshStandardMaterial color="#8F8A80" roughness={0.95} />
       </mesh>
       <mesh position={[0, 0.22, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.28, 0.31, 0.34, 12]} />
-        <meshStandardMaterial color={STONE} flatShading roughness={0.92} />
+        <meshStandardMaterial color={STONE} roughness={0.92} />
       </mesh>
       <mesh position={[0, 0.37, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.22, 12]} />
@@ -85,7 +85,7 @@ function Well({ onPress }: { onPress?: Press }) {
       </mesh>
       <mesh position={[0, 0.9, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
         <coneGeometry args={[0.45, 0.28, 4]} />
-        <meshStandardMaterial color="#2F6B5A" flatShading roughness={0.85} />
+        <meshStandardMaterial color="#2F6B5A" roughness={0.85} />
       </mesh>
     </group>
   );
@@ -147,7 +147,7 @@ function Beehive({ onPress }: { onPress?: Press }) {
       {[0.32, 0.46, 0.58].map((y, i) => (
         <mesh key={y} position={[0, y, 0]} castShadow>
           <sphereGeometry args={[0.2 - i * 0.04, 12, 8]} />
-          <meshStandardMaterial color="#E2B04A" flatShading roughness={0.85} />
+          <meshStandardMaterial color="#E2B04A" roughness={0.85} />
         </mesh>
       ))}
       <mesh position={[0, 0.32, 0.17]}>
@@ -284,7 +284,7 @@ function CampfireProp() {
         return (
           <mesh key={i} position={[Math.cos(a) * 0.2, 0.04, Math.sin(a) * 0.2]} castShadow>
             <dodecahedronGeometry args={[0.065, 0]} />
-            <meshStandardMaterial color={STONE} flatShading roughness={0.92} />
+            <meshStandardMaterial color={STONE} roughness={0.92} />
           </mesh>
         );
       })}
@@ -362,11 +362,11 @@ function PineGroveProp() {
           </mesh>
           <mesh position={[0, 0.42, 0]} castShadow>
             <coneGeometry args={[0.24, 0.44, 7]} />
-            <meshStandardMaterial color="#3E7A56" flatShading roughness={0.85} />
+            <meshStandardMaterial color="#3E7A56" roughness={0.85} />
           </mesh>
           <mesh position={[0, 0.65, 0]} castShadow>
             <coneGeometry args={[0.17, 0.38, 7]} />
-            <meshStandardMaterial color="#4D8E66" flatShading roughness={0.85} />
+            <meshStandardMaterial color="#4D8E66" roughness={0.85} />
           </mesh>
         </group>
       ))}
@@ -404,17 +404,17 @@ function StoneArchProp() {
         <group key={x} position={[x, 0, 0]}>
           <mesh position={[0, 0.09, 0]} castShadow receiveShadow>
             <boxGeometry args={[0.13, 0.18, 0.13]} />
-            <meshStandardMaterial color="#9E978B" flatShading roughness={0.92} />
+            <meshStandardMaterial color="#9E978B" roughness={0.92} />
           </mesh>
           <mesh position={[0, 0.24, 0]} castShadow>
             <boxGeometry args={[0.11, 0.14, 0.11]} />
-            <meshStandardMaterial color="#B5AEA2" flatShading roughness={0.9} />
+            <meshStandardMaterial color="#B5AEA2" roughness={0.9} />
           </mesh>
         </group>
       ))}
       <mesh position={[0, 0.35, 0]} castShadow>
         <boxGeometry args={[0.42, 0.08, 0.15]} />
-        <meshStandardMaterial color="#8F887C" flatShading roughness={0.92} />
+        <meshStandardMaterial color="#8F887C" roughness={0.92} />
       </mesh>
     </group>
   );
