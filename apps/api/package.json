@@ -11,7 +11,8 @@
     "db:generate": "node scripts/with-root-env.mjs prisma generate",
     "db:migrate": "node scripts/with-root-env.mjs prisma migrate dev",
     "db:deploy": "node scripts/with-root-env.mjs prisma migrate deploy",
-    "db:seed": "node scripts/with-root-env.mjs tsx prisma/seed.ts"
+    "db:seed": "node scripts/with-root-env.mjs tsx prisma/seed.ts",
+    "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
@@ -23,7 +24,7 @@
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
     "ws": "^8.23.1",
-    "zod": "^3.24.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

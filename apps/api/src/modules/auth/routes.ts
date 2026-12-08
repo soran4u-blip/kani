@@ -32,7 +32,7 @@ authRouter.post(
     if (!parsed.success) {
       res.status(400).json({
         error: 'Validation failed. Must be 18+ and accept AI disclosure.',
-        details: parsed.error.flatten(),
+        details: z.flattenError(parsed.error),
       });
       return;
     }
