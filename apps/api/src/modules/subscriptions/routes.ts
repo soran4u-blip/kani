@@ -57,9 +57,16 @@ subscriptionsRouter.post(
       return;
     }
 
+    // Premium billing is not integrated yet. Never let a client grant itself
+    // paid entitlements by calling this endpoint directly.
+    if (parsed.data.tier !== 'free') {
+      res.status(409).json({ error: 'Premium plans are not available until billing is enabled.' });
+      return;
+    }
+
     const userId = req.auth!.userId;
     const existing = await repo().getSubscription(userId);
-    const isPremium = parsed.data.tier !== 'free';
+    const isPremium = false;
 
     const updated: SubscriptionRecord = {
       id: existing?.id ?? newId('sub'),
