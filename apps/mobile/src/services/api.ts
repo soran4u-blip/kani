@@ -238,9 +238,10 @@ export const api = {
     );
   },
 
-  today(token: string, day: string, language: SupportedLanguage) {
+  /** `since` is the start of the user's local day, so quests reset at their midnight. */
+  today(token: string, day: string, language: SupportedLanguage, since: string) {
     return request<TodayResponse>(
-      `/api/companion/today?day=${encodeURIComponent(day)}&language=${language}`,
+      `/api/companion/today?day=${encodeURIComponent(day)}&language=${language}&since=${encodeURIComponent(since)}`,
       {},
       token,
     );

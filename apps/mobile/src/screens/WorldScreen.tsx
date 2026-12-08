@@ -14,6 +14,7 @@ import {
   COMPANION,
   COMPANION_STRINGS,
   DAILY_QUEST_COPY,
+  dailyQuestTitle,
   DECORATION_RULES,
   DailyQuestId,
   DecorationId,
@@ -985,7 +986,7 @@ export function WorldScreen() {
                         ]}
                         numberOfLines={1}
                       >
-                        {q.title ?? DAILY_QUEST_COPY[q.id].title[language]}
+                        {q.title ?? dailyQuestTitle(q.id, language, companionName)}
                       </Text>
                       <Text style={styles.questReward}>
                         +{q.energyReward ?? DAILY_QUEST_COPY[q.id].reward} ⚡
@@ -1007,7 +1008,7 @@ export function WorldScreen() {
               </TouchableOpacity>
             )}
 
-            {/* Voice-First Tolan Bottom Thumb Dock */}
+            {/* Voice-first bottom dock: Call, Chat, Style */}
             <View style={styles.bottomDock}>
               {next && (
                 <Text

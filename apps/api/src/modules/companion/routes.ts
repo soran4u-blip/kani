@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   COMPANION,
   DAILY_QUEST_COPY,
+  dailyQuestTitle,
   DailyQuest,
   DailyQuestId,
   MemoryCategory,
@@ -66,10 +67,18 @@ companionRouter.get(
     const langParsed = languageSchema.safeParse(req.query.language);
     const language = langParsed.success ? langParsed.data : user.preferredLanguage;
 
+    // Quests count from the start of the user's own day: the app sends its local
+    // midnight as `since`. Accept it only if it is close to the requested day
+    // (time zones span about -12h to +14h); otherwise guess from the UTC day.
     const dayStartMs = Date.parse(`${day}T00:00:00.000Z`);
-    const sinceIso = new Date(
-      Number.isNaN(dayStartMs) ? Date.now() - 24 * 60 * 60 * 1000 : dayStartMs - 4 * 60 * 60 * 1000,
-    ).toISOString();
+    const sinceParam = typeof req.query.since === 'string' ? Date.parse(req.query.since) : NaN;
+    const sinceMs =
+      !Number.isNaN(sinceParam) && !Number.isNaN(dayStartMs) && Math.abs(sinceParam - dayStartMs) <= 15 * 60 * 60 * 1000
+        ? sinceParam
+        : Number.isNaN(dayStartMs)
+          ? Date.now() - 24 * 60 * 60 * 1000
+          : dayStartMs - 4 * 60 * 60 * 1000;
+    const sinceIso = new Date(sinceMs).toISOString();
 
     const [moment, stats, messagesToday, ritualsToday, allMemories] = await Promise.all([
       dailyMomentFor(user, day, language),
@@ -90,7 +99,7 @@ companionRouter.get(
     };
     const quests: DailyQuest[] = (['talk', 'ritual', 'memory'] as DailyQuestId[]).map((id) => ({
       id,
-      title: DAILY_QUEST_COPY[id].title[language],
+      title: dailyQuestTitle(id, language, companionNameFor(user, language)),
       completed: completedMap[id],
       energyReward: DAILY_QUEST_COPY[id].reward,
     }));

@@ -7,6 +7,7 @@ import {
   COMPANION_STRINGS,
   Conversation,
   DAILY_QUEST_COPY,
+  dailyQuestTitle,
   DailyQuestId,
   JournalEntry,
   MemoryRecord,
@@ -563,10 +564,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const loadToday = async () => {
-    const day = localDay();
+    const now = new Date();
+    const day = localDay(now);
+    // Local midnight, so the server and the offline fallback agree on "today".
+    const since = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
     if (token) {
       try {
-        setToday(await api.today(token, day, language));
+        setToday(await api.today(token, day, language, since));
         return;
       } catch {
         // offline below
@@ -578,17 +582,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       goals: memories.filter((m) => m.isActive && m.category === 'goal').length,
       memories: memories.filter((m) => m.isActive).length,
     };
-    const todayPrefix = day;
-    const talkDone = messages.some((m) => m.role === 'user' && m.createdAt.startsWith(todayPrefix));
+    const talkDone = messages.some((m) => m.role === 'user' && m.createdAt >= since);
     const memDone = memories.some(
       (m) =>
         m.isActive &&
-        m.createdAt.startsWith(todayPrefix) &&
+        m.createdAt >= since &&
         m.sourceMessageId !== READING_SOURCE,
     );
     const quests = (['talk', 'ritual', 'memory'] as DailyQuestId[]).map((id) => ({
       id,
-      title: DAILY_QUEST_COPY[id].title[language],
+      title: dailyQuestTitle(id, language, companionNameFor(user, language)),
       completed: id === 'talk' ? talkDone : id === 'memory' ? memDone : false,
       energyReward: DAILY_QUEST_COPY[id].reward,
     }));

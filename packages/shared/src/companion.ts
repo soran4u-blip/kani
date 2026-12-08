@@ -260,7 +260,7 @@ export function unlockedAccessories(stats: ValleyStats): SpiritAccessoryId[] {
   ).map((a) => a.id);
 }
 
-// --- Spirit Color Variants & Custom Valley Props (Tolan-style Shop) ---------
+// --- Spirit Color Variants & Custom Valley Props (the Style shop) ---------
 
 export interface SpiritColorOption {
   id: SpiritColorId;
@@ -455,7 +455,7 @@ export const DAILY_QUEST_COPY: Record<
   { title: LocalizedText; reward: number }
 > = {
   talk: {
-    title: { ckb: 'گفتوگۆ یان پەیوەندی دەنگی لەگەڵ هاوڕێ', en: 'Say hello or call Hawrê' },
+    title: { ckb: 'گفتوگۆ یان پەیوەندی دەنگی لەگەڵ {name}', en: 'Say hello or call {name}' },
     reward: 10,
   },
   ritual: {
@@ -467,6 +467,11 @@ export const DAILY_QUEST_COPY: Record<
     reward: 10,
   },
 };
+
+/** A quest's title in the user's language, with their companion's name filled in. */
+export function dailyQuestTitle(id: DailyQuestId, language: SupportedLanguage, companionName: string): string {
+  return DAILY_QUEST_COPY[id].title[language].replace('{name}', companionName);
+}
 
 export function vitalityForQuests(quests: DailyQuest[] | undefined): number {
   if (!quests || quests.length === 0) return 0;
