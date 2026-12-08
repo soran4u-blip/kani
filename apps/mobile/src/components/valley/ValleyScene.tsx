@@ -246,6 +246,46 @@ function AmbientParticles({ season, fireflies }: { season: Season; fireflies: bo
   );
 }
 
+const CLOUD_POSITIONS: Array<[number, number, number, number]> = [
+  [-7.2, 5.1, -12.5, 1.0],
+  [-2.8, 5.8, -14.0, 0.72],
+  [3.8, 5.2, -13.2, 0.92],
+  [7.1, 6.0, -15.0, 0.68],
+];
+
+function ValleyClouds({ tint }: { tint: string }) {
+  const cloudRef = useRef<Group>(null);
+
+  useFrame(({ clock }) => {
+    if (!cloudRef.current) return;
+    const t = clock.getElapsedTime();
+    cloudRef.current.children.forEach((cloud, i) => {
+      const baseX = CLOUD_POSITIONS[i][0];
+      cloud.position.x = baseX + Math.sin(t * 0.035 + i * 1.7) * 0.34;
+      cloud.position.y = CLOUD_POSITIONS[i][1] + Math.sin(t * 0.12 + i) * 0.035;
+    });
+  });
+
+  return (
+    <group ref={cloudRef}>
+      {CLOUD_POSITIONS.map(([x, y, z, scale], i) => (
+        <group key={i} position={[x, y, z]} scale={scale}>
+          {[
+            [-0.32, 0, 0, 0.48],
+            [0, 0.12, 0, 0.62],
+            [0.38, 0.02, 0, 0.42],
+          ].map(([cx, cy, cz, size], j) => (
+            <mesh key={j} position={[cx, cy, cz]}>
+              <sphereGeometry args={[size, 10, 8]} />
+              <meshBasicMaterial color={tint} transparent opacity={0.2} depthWrite={false} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
 function Mountains({ p }: { p: ValleyPalette }) {
   return (
     <group>
@@ -874,6 +914,7 @@ export function ValleyScene({
         shadow-bias={-0.0005}
       />
       <directionalLight position={[-4, 5, -6]} color={p.rimColor} intensity={0.45} />
+      <ValleyClouds tint={p.rimColor} />
 
       {p.stars && (
         <points>
