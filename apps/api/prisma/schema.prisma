@@ -30,6 +30,8 @@ model User {
   spiritColor          String?
   /// Custom 3D valley props placed by the user.
   placedProps          Json?
+  /// Structured Plans, Goals & Lists synced across devices.
+  planItems            Json?
   /// Local hour (0-23) for the daily check-in.
   checkinHour          Int              @default(20)
   /// Short profile of the user, rewritten by the nightly memory tidy.

@@ -1,25 +1,36 @@
 import { COMPANION } from './characters.js';
 import type {
+  CompanionStory,
   DailyQuest,
   DailyQuestId,
   LocalizedText,
+  MemoryRecord,
   PlacedValleyProp,
+  PlanCategory,
+  PlanItem,
   RitualId,
   SpiritAccessoryId,
   SpiritColorId,
   SupportedLanguage,
   UserProfile,
   ValleyPropId,
+  VibeDimension,
+  VibeDimensionId,
 } from './types.js';
 
 export type {
+  CompanionStory,
   DailyQuest,
   DailyQuestId,
   PlacedValleyProp,
+  PlanCategory,
+  PlanItem,
   RitualId,
   SpiritAccessoryId,
   SpiritColorId,
   ValleyPropId,
+  VibeDimension,
+  VibeDimensionId,
 };
 
 // ---------------------------------------------------------------------------
@@ -479,6 +490,146 @@ export function vitalityForQuests(quests: DailyQuest[] | undefined): number {
   return Math.min(1, done / quests.length);
 }
 
+// --- Personality Vibe Dimensions & Zagros Micro-Stories ---------------------
+
+export const VIBE_DIMENSION_META: Record<
+  VibeDimensionId,
+  { label: LocalizedText; emoji: string; color: string }
+> = {
+  spark: { label: { ckb: 'گەشبینی', en: 'Spark' }, emoji: '✨', color: '#DFB158' },
+  calm: { label: { ckb: 'ئارامی', en: 'Calm' }, emoji: '🍃', color: '#5D9C7E' },
+  roots: { label: { ckb: 'ڕەگ و یاد', en: 'Roots' }, emoji: '🌿', color: '#2B6655' },
+  curiosity: { label: { ckb: 'کونجکاوی', en: 'Wonder' }, emoji: '🧭', color: '#4E82A8' },
+  drive: { label: { ckb: 'هەوڵدان', en: 'Drive' }, emoji: '⛰️', color: '#C2744F' },
+};
+
+export function computeVibeDimensions(params: {
+  archetype?: string;
+  stats: ValleyStats;
+  memories: MemoryRecord[];
+  planItems?: PlanItem[];
+}): VibeDimension[] {
+  const { archetype, stats, memories, planItems = [] } = params;
+  const active = memories.filter((m) => m.isActive);
+  const donePlans = planItems.filter((p) => p.done).length;
+  const prefCount = active.filter((m) => m.category === 'preference').length;
+  const lifeCount = active.filter((m) => m.category === 'life_event').length;
+  const patternCount = active.filter((m) => m.category === 'pattern' || m.category === 'note').length;
+
+  const base: Record<VibeDimensionId, number> = {
+    spark: 52 + (archetype === 'listener' ? 16 : 0) + stats.journalEntries * 6 + stats.visitDays * 3,
+    calm: 50 + (archetype === 'calm' ? 18 : 0) + stats.visitDays * 5 + prefCount * 4,
+    roots: 48 + (archetype === 'listener' ? 10 : 0) + lifeCount * 7 + stats.memories * 3,
+    curiosity: 50 + (archetype === 'explorer' ? 18 : 0) + patternCount * 6 + stats.journalEntries * 4,
+    drive: 48 + (archetype === 'motivator' ? 18 : 0) + stats.goals * 8 + donePlans * 7,
+  };
+
+  return (Object.keys(VIBE_DIMENSION_META) as VibeDimensionId[]).map((id) => ({
+    id,
+    label: VIBE_DIMENSION_META[id].label,
+    emoji: VIBE_DIMENSION_META[id].emoji,
+    color: VIBE_DIMENSION_META[id].color,
+    score: Math.max(35, Math.min(98, Math.round(base[id]))),
+  }));
+}
+
+export const ZAGROS_STORIES: Array<{
+  id: string;
+  title: LocalizedText;
+  body: LocalizedText;
+  question: LocalizedText;
+}> = [
+  {
+    id: 'pomegranate_stream',
+    title: { ckb: 'هەناری کێوی لای جۆگەکە', en: 'Wild Pomegranate by the Stream' },
+    body: {
+      ckb: 'ئەمڕۆ {name} لە تەنیشت جۆگە شینەکەوە داری هەنارێکی کێوی دۆزییەوە کە سێ گوڵی سووری تازەی گرتبوو.',
+      en: 'Today {name} found a wild pomegranate sapling beside the stream with three bright red buds opening toward the sun.',
+    },
+    question: {
+      ckb: 'ئایا شتێکی نوێ لە دەوروبەرت هەیە کە ئەم هەفتەیە سەرنجی ڕاکێشابیت؟',
+      en: 'Have you noticed any small sign of fresh growth around you this week?',
+    },
+  },
+  {
+    id: 'shepherd_bell',
+    title: { ckb: 'زەنگۆڵە مسییەکەی شوان', en: 'The Shepherd’s Copper Bell' },
+    body: {
+      ckb: '{name} لە کاتی گەڕان بە چیاکەدا زەنگۆڵەیەکی بچووکی مسی دۆزییەوە و لە سەر دیواری چایخانەکە هەڵیواسی تا خاوەنەکەی بیدۆزێتەوە.',
+      en: '{name} spotted a tiny copper shepherd’s bell near the ridge and hung it by the tea house lantern so its owner can find it.',
+    },
+    question: {
+      ckb: 'کەی دوایین جار بوو شتێکی بچووک بووە هۆی خۆشییەکی چاوەڕواننەکراو بۆت؟',
+      en: 'When did a tiny unexpected moment last brighten your day?',
+    },
+  },
+  {
+    id: 'cedar_tea',
+    title: { ckb: 'چای دارستان پێش باران', en: 'Cedar Tea Before the Rain' },
+    body: {
+      ckb: 'هەورەکان سەر لوتکەی چیاکەیان گرتووە و {name} چایەکی گەرمی بە هێل لێناوە تا پێکەوە گوێ لە دەنگی باران بگرن.',
+      en: 'Soft rain clouds gathered over the peaks, so {name} brewed warm cardamom tea on the samovar while watching the mist roll in.',
+    },
+    question: {
+      ckb: 'کاتێک کەشوهەوا دەگۆڕێت، حەز دەکەیت چۆن پشوو بدەیت؟',
+      en: 'What is your favorite cozy way to slow down when the weather turns?',
+    },
+  },
+  {
+    id: 'firefly_tune',
+    title: { ckb: 'ئاوازی ئەستێرۆکەکانی ئێوارە', en: 'The Fireflies’ Evening Tune' },
+    body: {
+      ckb: 'ئێوارەی ڕابردوو، کۆمەڵێک ئەستێرۆک لە دەوری {name} کۆبوونەوە وەک ئەوەی چاوەڕێی چیرۆکێکی نوێ بن پێش خەوتن.',
+      en: 'Last evening a ring of golden fireflies hovered near {name}’s lantern, swirling in rhythm as if waiting for a bedtime story.',
+    },
+    question: {
+      ckb: 'چ گۆرانییەک یان دەنگێک ئێستا زوو دڵت ئارام دەکاتەوە؟',
+      en: 'What song or sound brings you instant calm lately?',
+    },
+  },
+  {
+    id: 'warm_nan',
+    title: { ckb: 'بۆنی نانی گەرمی بەرەبەیان', en: 'Warm Nan at Dawn' },
+    body: {
+      ckb: '{name} زوو هەستا و تەنها بۆ خۆشی، گوڵە کێوییەکانی لە گۆشەی خوێندنەوەی دۆڵەکەدا ڕێکخست پێش هاتنەوەت.',
+      en: '{name} woke early to arrange wildflowers around the tea patio and tidy the valley cushions before you stopped by.',
+    },
+    question: {
+      ckb: 'یەک شتی بچووک چییە کە بەیانیانت خۆشتر دەکات؟',
+      en: 'What is one small morning habit that makes your whole day feel smoother?',
+    },
+  },
+  {
+    id: 'bridge_stones',
+    title: { ckb: 'نەخشی سەر پردە تەختەییەکە', en: 'Carvings by the Wooden Bridge' },
+    body: {
+      ckb: '{name} بە وردی سەیری نەخشە کۆنەکانی سەر بەردی لای پردەکەی کرد و بیری لەوە کردەوە چەند مرۆڤ پێش ئێمە پێیدا تێپەڕیون.',
+      en: '{name} traced the mossy river stones under the wooden bridge, wondering about every traveler who paused there to rest.',
+    },
+    question: {
+      ckb: 'کام یادگارییەتی خۆش حەز دەکەیت هەمیشە لەگەڵتدا بمێنێتەوە؟',
+      en: 'Which personal memory or lesson do you most want to carry forward?',
+    },
+  },
+];
+
+export function storyOfDayFor(
+  day: string,
+  language: SupportedLanguage,
+  companionName: string,
+): CompanionStory {
+  let h = 0;
+  for (const ch of day) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
+  const raw = ZAGROS_STORIES[h % ZAGROS_STORIES.length];
+  const sub = (text: string) => text.split('{name}').join(companionName);
+  return {
+    id: raw.id,
+    title: sub(raw.title[language]),
+    body: sub(raw.body[language]),
+    question: sub(raw.question[language]),
+  };
+}
+
 // --- Screen text for these features --------------------------------------------
 
 export const COMPANION_STRINGS = {
@@ -661,6 +812,23 @@ export const COMPANION_STRINGS = {
     en: 'Save today’s conversation to your Diary?',
   },
   diarySaveNow: { ckb: 'پاشەکەوتی بکە', en: 'Write Diary Page' },
+  vibeDimensionsTitle: { ckb: 'ڕەهەندەکانی کەسایەتی', en: 'Vibe Dimensions' },
+  tabsTitle: { ckb: 'پلان و لیستەکان', en: 'Plans & Lists' },
+  tabGoals: { ckb: 'ئامانجەکان', en: 'Goals' },
+  tabPlans: { ckb: 'پلانی ڕۆژ', en: 'Plans' },
+  tabLists: { ckb: 'بیرۆکە و لیست', en: 'Lists' },
+  addPlanPlaceholder: {
+    ckb: 'ئامانج، هەنگاو یان بیرۆکەیەک بنووسە...',
+    en: 'Add a goal, step, or list item...',
+  },
+  addPlanButton: { ckb: 'زیادکردن', en: 'Add' },
+  plansEmpty: {
+    ckb: 'هێشتا هیچ شتێک لێرە نییە. هەنگاوێک زیاد بکە یان لە گفتوگۆدا باسی بکە.',
+    en: 'Nothing here yet. Add a step above or ask your companion in chat.',
+  },
+  discussWithCompanion: { ckb: 'لەگەڵ {name} باسی بکە', en: 'Talk about this' },
+  storyEyebrow: { ckb: 'چیرۆکی دۆڵەکەی {name}', en: '{name}’s Valley Story' },
+  storyReplyBtn: { ckb: 'وەڵامی چیرۆک بدەرەوە', en: 'Talk About Story' },
 } satisfies Record<string, LocalizedText>;
 
 // --- Greeting and check-in text --------------------------------------------------

@@ -32,6 +32,7 @@ export type UserPatch = Partial<
     | 'accessoryId'
     | 'spiritColor'
     | 'placedProps'
+    | 'planItems'
     | 'checkinHour'
   >
 > & {

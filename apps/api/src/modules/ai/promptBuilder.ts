@@ -1,6 +1,8 @@
 import {
   CharacterDefinition,
+  CompanionStory,
   MemoryRecord,
+  PlanItem,
   READING_ARCHETYPES,
   SupportedLanguage,
   UserProfile,
@@ -15,8 +17,12 @@ export function buildCharacterSystemPrompt(params: {
   language: SupportedLanguage;
   /** Short profile written by the nightly memory tidy, if any. */
   profileSummary?: string;
+  /** Open plans, goals, and lists from the user's utility tabs. */
+  planItems?: PlanItem[];
+  /** Today's Zagros micro-story chapter for the companion. */
+  story?: CompanionStory;
 }): string {
-  const { character, user, memories, language, profileSummary } = params;
+  const { character, user, memories, language, profileSummary, planItems, story } = params;
   const chosenName = user.companionName?.trim();
   const nameLine = chosenName
     ? `You are ${chosenName}: the user chose this name for you (your original name is ${character.name.en} / ${character.name.ckb}). Always answer to ${chosenName}.`
@@ -24,6 +30,12 @@ export function buildCharacterSystemPrompt(params: {
   const activeMemories = memories
     .filter((m) => m.isActive)
     .map((m) => `- [${m.category}] ${m.content}`)
+    .join('\n');
+
+  const openPlans = (planItems ?? [])
+    .filter((p) => !p.done)
+    .slice(0, 8)
+    .map((p) => `- [${p.category}] ${p.title}`)
     .join('\n');
 
   const languageDirective =
@@ -43,12 +55,22 @@ export function buildCharacterSystemPrompt(params: {
     `Language Directive: ${languageDirective}`,
     `User Name: ${user.displayName}`,
     ...(reading ? [`What the user wants from you (${reading.name.en}): ${reading.aiStyle}`] : []),
+    ...(story
+      ? [`Today's life in your Zagros valley (${story.title}): ${story.body}`]
+      : []),
     '',
     'Knowledge & Safety Boundaries:',
     ...character.knowledgeBoundaries.map((b) => `- ${b}`),
     ...character.safetyBoundaries.map((b) => `- ${b}`),
     '',
     ...(profileSummary ? [`What you have learned about the user over time: ${profileSummary}`, ''] : []),
+    ...(openPlans.length > 0
+      ? [
+          'Active Plans & Lists Tabs (items the user is currently tracking):',
+          openPlans,
+          '',
+        ]
+      : []),
     activeMemories.length > 0
       ? [
           'Memory Notebook (the entries most relevant right now; the user can see and edit them, newest first):',

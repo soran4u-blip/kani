@@ -11,8 +11,10 @@ import {
   ValleyStats,
   WeeklyRecap,
   companionNameFor,
+  computeVibeDimensions,
   earnedDecorations,
   nextDecoration,
+  storyOfDayFor,
 } from '@kac/shared';
 import { newId, repo } from '../../db/index.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
@@ -97,12 +99,21 @@ companionRouter.get(
       ritual: ritualsToday > 0,
       memory: memoriesToday > 0,
     };
+    const companionName = companionNameFor(user, language);
     const quests: DailyQuest[] = (['talk', 'ritual', 'memory'] as DailyQuestId[]).map((id) => ({
       id,
-      title: dailyQuestTitle(id, language, companionNameFor(user, language)),
+      title: dailyQuestTitle(id, language, companionName),
       completed: completedMap[id],
       energyReward: DAILY_QUEST_COPY[id].reward,
     }));
+
+    const story = storyOfDayFor(day, language, companionName);
+    const dimensions = computeVibeDimensions({
+      archetype: user.readingArchetype,
+      stats,
+      memories: allMemories,
+      planItems: user.planItems,
+    });
 
     void maybeTidyProfile(user);
     res.json({
@@ -111,6 +122,8 @@ companionRouter.get(
       earned: earnedDecorations(stats),
       next: nextDecoration(stats),
       quests,
+      story,
+      dimensions,
     });
   }),
 );

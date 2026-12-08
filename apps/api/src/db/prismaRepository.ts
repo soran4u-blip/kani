@@ -8,6 +8,7 @@ import type {
   MemoryCategory,
   MemoryRecord,
   PlacedValleyProp,
+  PlanItem,
   SafetyReport,
   SpiritAccessoryId,
   SpiritColorId,
@@ -45,6 +46,7 @@ const toUser = (u: UserRow): UserProfile => ({
   accessoryId: (u.accessoryId as SpiritAccessoryId | null) ?? undefined,
   spiritColor: (u.spiritColor as SpiritColorId | null) ?? undefined,
   placedProps: Array.isArray(u.placedProps) ? (u.placedProps as unknown as PlacedValleyProp[]) : undefined,
+  planItems: Array.isArray(u.planItems) ? (u.planItems as unknown as PlanItem[]) : undefined,
   checkinHour: u.checkinHour,
   createdAt: iso(u.createdAt),
 });
@@ -140,6 +142,9 @@ export class PrismaRepository implements Repository {
         placedProps: user.placedProps
           ? (user.placedProps as unknown as Prisma.InputJsonValue)
           : undefined,
+        planItems: user.planItems
+          ? (user.planItems as unknown as Prisma.InputJsonValue)
+          : undefined,
         checkinHour: user.checkinHour,
         createdAt: new Date(user.createdAt),
       },
@@ -172,7 +177,7 @@ export class PrismaRepository implements Repository {
 
   async updateUser(id: string, patch: UserPatch) {
     try {
-      const { placedProps, ...rest } = patch;
+      const { placedProps, planItems, ...rest } = patch;
       return toUser(
         await this.prisma.user.update({
           where: { id },
@@ -180,6 +185,9 @@ export class PrismaRepository implements Repository {
             ...rest,
             ...(placedProps !== undefined
               ? { placedProps: placedProps as unknown as Prisma.InputJsonValue }
+              : {}),
+            ...(planItems !== undefined
+              ? { planItems: planItems as unknown as Prisma.InputJsonValue }
               : {}),
           },
         }),

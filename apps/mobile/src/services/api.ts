@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import {
   ChatMessage,
+  CompanionStory,
   Conversation,
   DailyMoment,
   DailyQuest,
@@ -9,6 +10,7 @@ import {
   DecorationRule,
   JournalEntry,
   MemoryRecord,
+  PlanItem,
   ReadingAnswers,
   ReadingArchetype,
   RitualId,
@@ -18,6 +20,7 @@ import {
   UsageQuota,
   UserProfile,
   ValleyStats,
+  VibeDimension,
   WeeklyRecap,
 } from '@kac/shared';
 
@@ -28,6 +31,8 @@ export interface TodayResponse {
   earned: DecorationId[];
   next: { rule: DecorationRule; have: number } | null;
   quests?: DailyQuest[];
+  story?: CompanionStory;
+  dimensions?: VibeDimension[];
 }
 
 export interface VoiceStatus {
@@ -142,6 +147,7 @@ export const api = {
         | 'accessoryId'
         | 'spiritColor'
         | 'placedProps'
+        | 'planItems'
       >
     > & { companionName?: string | null },
   ) {

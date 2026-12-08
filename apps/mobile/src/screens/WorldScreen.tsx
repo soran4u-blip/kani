@@ -25,6 +25,7 @@ import {
   VALLEY_PROPS,
   VALLEY_STRINGS,
   isNewroz,
+  PlanItem,
   seasonFor,
   timeOfDayFor,
   unlockedAccessories,
@@ -34,6 +35,7 @@ import {
 } from '@kac/shared';
 import { CompanionAvatar } from '../components/CompanionAvatar';
 import { OfflineIndicator, PWAInstallButton } from '../components/PWAInstallBanner';
+import { PlansModal } from '../components/PlansModal';
 import { RitualModal } from '../components/RitualModal';
 import { VibeCardModal } from '../components/VibeCardModal';
 import { WeeklyRecapModal } from '../components/WeeklyRecapModal';
@@ -85,6 +87,10 @@ export function WorldScreen() {
     setSpiritColor,
     placedProps,
     toggleValleyProp,
+    planItems,
+    addPlanItem,
+    togglePlanItem,
+    deletePlanItem,
     today,
     loadToday,
     loadWeeklyRecap,
@@ -128,6 +134,7 @@ export function WorldScreen() {
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [shopTab, setShopTab] = useState<ShopTab>('style');
   const [showVibeCard, setShowVibeCard] = useState(false);
+  const [showPlansModal, setShowPlansModal] = useState(false);
   const [showRituals, setShowRituals] = useState(false);
   const [showWeeklyRecap, setShowWeeklyRecap] = useState(false);
   const [soundscapeOn, setSoundscapeOn] = useState(false);
@@ -612,6 +619,17 @@ export function WorldScreen() {
               style={[styles.moreItem, isRTL && styles.rowRtl]}
               onPress={() => {
                 setShowMoreMenu(false);
+                setShowPlansModal(true);
+              }}
+            >
+              <Text style={styles.moreItemText} numberOfLines={1}>
+                📋 {s.tabsTitle[language]}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.moreItem, isRTL && styles.rowRtl]}
+              onPress={() => {
+                setShowMoreMenu(false);
                 setShowVibeCard(true);
               }}
             >
@@ -960,6 +978,43 @@ export function WorldScreen() {
                       “{today.moment.line}”
                     </Text>
                   </TouchableOpacity>
+                )}
+
+                {today?.story && (
+                  <View style={styles.storySection}>
+                    <Text style={[styles.storyMeta, isRTL && styles.rtlText]} numberOfLines={1}>
+                      {s.storyEyebrow[language].replace('{name}', companionName)} · {today.story.title}
+                    </Text>
+                    <Text style={[styles.storyBody, isRTL && styles.rtlText]} numberOfLines={2}>
+                      {today.story.body}
+                    </Text>
+                    <View style={[styles.storyActions, isRTL && styles.rowRtl]}>
+                      <TouchableOpacity
+                        style={styles.storyActionBtn}
+                        onPress={() => {
+                          const story = today.story!;
+                          const prompt =
+                            language === 'ckb'
+                              ? `چیرۆکەکەت زۆر سەرنجڕاکێش بوو («${story.title}»). ${story.question}`
+                              : `Tell me more about your story "${story.title}" — ${story.question}`;
+                          setTalkMode(false);
+                          void openChat().then(() => sendChatMessage(prompt));
+                        }}
+                      >
+                        <Text style={styles.cardActionPrimary} numberOfLines={1}>
+                          📖 {s.storyReplyBtn[language]}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.storyActionBtn}
+                        onPress={() => setShowPlansModal(true)}
+                      >
+                        <Text style={styles.cardActionPrimary} numberOfLines={1}>
+                          📋 {s.tabsTitle[language]}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 )}
 
                 <View style={styles.questList}>
@@ -1409,6 +1464,28 @@ export function WorldScreen() {
         spiritColor={spiritColor}
         language={language}
         today={today}
+        memories={memories}
+        planItems={planItems}
+      />
+
+      <PlansModal
+        visible={showPlansModal}
+        onClose={() => setShowPlansModal(false)}
+        language={language}
+        companionName={companionName}
+        items={planItems}
+        onAdd={addPlanItem}
+        onToggle={togglePlanItem}
+        onDelete={deletePlanItem}
+        onDiscuss={(item: PlanItem) => {
+          setShowPlansModal(false);
+          const prompt =
+            language === 'ckb'
+              ? `دەتوانین پێکەوە باسی ئەمە بکەین: «${item.title}»؟`
+              : `Can we talk through my ${item.category}: "${item.title}"?`;
+          setTalkMode(false);
+          void openChat().then(() => sendChatMessage(prompt));
+        }}
       />
 
       <RitualModal
@@ -1719,6 +1796,24 @@ const styles = StyleSheet.create({
     backgroundColor: colors.gold,
   },
   dailyThought: { fontSize: 13, color: colors.textMuted, fontStyle: 'italic', lineHeight: 18 },
+  storySection: {
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(43, 102, 85, 0.14)',
+    paddingTop: 6,
+    gap: 3,
+  },
+  storyMeta: { fontSize: 11, fontWeight: '700', color: colors.secondary },
+  storyBody: { fontSize: 12, color: colors.text, lineHeight: 17 },
+  storyActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  storyActionBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   questList: { gap: 4 },
   questRow: {
     minHeight: 44,

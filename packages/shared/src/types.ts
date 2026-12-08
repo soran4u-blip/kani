@@ -31,6 +31,33 @@ export interface DailyQuest {
   energyReward?: number;
 }
 
+export type PlanCategory = 'goal' | 'plan' | 'list';
+
+export interface PlanItem {
+  id: string;
+  category: PlanCategory;
+  title: string;
+  done: boolean;
+  createdAt: string;
+}
+
+export type VibeDimensionId = 'spark' | 'calm' | 'roots' | 'curiosity' | 'drive';
+
+export interface VibeDimension {
+  id: VibeDimensionId;
+  label: LocalizedText;
+  emoji: string;
+  color: string;
+  score: number;
+}
+
+export interface CompanionStory {
+  id: string;
+  title: string;
+  body: string;
+  question: string;
+}
+
 export interface LocalizedText {
   ckb: string;
   en: string;
@@ -59,6 +86,8 @@ export interface UserProfile {
   spiritColor?: SpiritColorId;
   /** Placed custom 3D valley props synced across devices. */
   placedProps?: PlacedValleyProp[];
+  /** Tolan-style structured Plans, Goals & Lists synced across devices. */
+  planItems?: PlanItem[];
   /** Local hour (0-23) for the daily check-in. */
   checkinHour: number;
   createdAt: string;

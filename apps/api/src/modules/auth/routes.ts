@@ -190,6 +190,18 @@ const updateProfileSchema = z.object({
     )
     .max(5)
     .optional(),
+  planItems: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(80),
+        category: z.enum(['goal', 'plan', 'list']),
+        title: z.string().trim().min(1).max(160),
+        done: z.boolean(),
+        createdAt: z.string().min(1).max(60),
+      }),
+    )
+    .max(50)
+    .optional(),
   checkinHour: z.number().int().min(0).max(23).optional(),
 });
 
@@ -203,7 +215,7 @@ authRouter.patch(
       return;
     }
 
-    const { companionName, accessoryId, spiritColor, placedProps, ...rest } = parsed.data;
+    const { companionName, accessoryId, spiritColor, placedProps, planItems, ...rest } = parsed.data;
     const patch: Parameters<ReturnType<typeof repo>['updateUser']>[1] = {
       ...rest,
       ...(accessoryId !== undefined
@@ -214,6 +226,9 @@ authRouter.patch(
         : {}),
       ...(placedProps !== undefined
         ? { placedProps: placedProps as UserProfile['placedProps'] }
+        : {}),
+      ...(planItems !== undefined
+        ? { planItems: planItems as UserProfile['planItems'] }
         : {}),
     };
     if (companionName !== undefined) {

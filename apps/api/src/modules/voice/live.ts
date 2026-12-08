@@ -9,6 +9,7 @@ import {
   SupportedLanguage,
   companionNameFor,
   greetingFor,
+  storyOfDayFor,
 } from '@kac/shared';
 import { config } from '../../config.js';
 import { newId, repo } from '../../db/index.js';
@@ -77,6 +78,12 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
     memories: memories.slice(0, 12),
     language,
     profileSummary: profile?.summary,
+    planItems: user.planItems,
+    story: storyOfDayFor(
+      new Date().toISOString().slice(0, 10),
+      language,
+      companionNameFor(user, language),
+    ),
   });
 
   const voiceName = GEMINI_LIVE_VOICES[user.voiceId ?? 'warm'] ?? 'Kore';

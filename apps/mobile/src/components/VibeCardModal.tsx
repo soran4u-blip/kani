@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
-import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {
   COMPANION_STRINGS,
+  MemoryRecord,
+  PlanItem,
   READING_ARCHETYPES,
   SpiritAccessoryId,
   SpiritColorId,
   SupportedLanguage,
   VALLEY_STRINGS,
+  computeVibeDimensions,
   isReadingArchetype,
   seasonFor,
   spiritColorFor,
@@ -27,6 +30,8 @@ interface Props {
   spiritColor: SpiritColorId;
   language: SupportedLanguage;
   today: TodayResponse | null;
+  memories?: MemoryRecord[];
+  planItems?: PlanItem[];
 }
 
 export function VibeCardModal({
@@ -39,6 +44,8 @@ export function VibeCardModal({
   spiritColor,
   language,
   today,
+  memories = [],
+  planItems = [],
 }: Props) {
   const [copied, setCopied] = useState(false);
   const s = COMPANION_STRINGS;
@@ -50,6 +57,19 @@ export function VibeCardModal({
   const colorPalette = spiritColorFor(spiritColor);
   const energy = today ? valleyEnergyFor(today.stats) : 25;
   const line = today?.moment.line ?? (isRTL ? 'هەنگاوی بچووکیش هەر هەنگاوە.' : 'A small step is still a step.');
+  const dimensions =
+    today?.dimensions ??
+    computeVibeDimensions({
+      archetype: archetypeId,
+      stats: today?.stats ?? {
+        journalEntries: 0,
+        visitDays: 1,
+        goals: memories.filter((m) => m.isActive && m.category === 'goal').length,
+        memories: memories.filter((m) => m.isActive).length,
+      },
+      memories,
+      planItems,
+    });
 
   const handleCopy = async () => {
     const caption = `${companionName} · ${line}\n${userName} — ${VALLEY_STRINGS.seasons[season][language]}`;
@@ -169,44 +189,74 @@ export function VibeCardModal({
             </TouchableOpacity>
           </View>
 
-          <View style={styles.poster}>
-            <Text style={styles.posterMeta}>
-              {VALLEY_STRINGS.seasons[season][language]} · {VALLEY_STRINGS.times[time][language]}
-            </Text>
-            <SpiritView
-              size="lg"
-              mood="celebrate"
-              accessory={accessory}
-              spiritColor={spiritColor}
-            />
-            <Text style={styles.posterName}>{companionName}</Text>
-            {archetype && (
-              <Text style={styles.posterArchetype}>
-                {archetype.emoji} {archetype.name[language]}
+          <ScrollView style={styles.cardScroll} showsVerticalScrollIndicator={false}>
+            <View style={styles.poster}>
+              <Text style={styles.posterMeta}>
+                {VALLEY_STRINGS.seasons[season][language]} · {VALLEY_STRINGS.times[time][language]}
               </Text>
-            )}
-            <Text style={[styles.posterLine, isRTL && styles.rtlText]}>“{line}”</Text>
-            <View style={styles.statsRow}>
-              <View style={styles.statBox}>
-                <Text style={styles.statValue}>{today?.stats.memories ?? 0}</Text>
-                <Text style={styles.statLabel}>
-                  {isRTL ? 'یادەوەری' : 'Memories'}
+              <SpiritView
+                size="lg"
+                mood="celebrate"
+                accessory={accessory}
+                spiritColor={spiritColor}
+              />
+              <Text style={styles.posterName}>{companionName}</Text>
+              {archetype && (
+                <Text style={styles.posterArchetype}>
+                  {archetype.emoji} {archetype.name[language]}
                 </Text>
+              )}
+              <Text style={[styles.posterLine, isRTL && styles.rtlText]}>“{line}”</Text>
+              <View style={styles.statsRow}>
+                <View style={styles.statBox}>
+                  <Text style={styles.statValue}>{today?.stats.memories ?? 0}</Text>
+                  <Text style={styles.statLabel}>
+                    {isRTL ? 'یادەوەری' : 'Memories'}
+                  </Text>
+                </View>
+                <View style={styles.statBox}>
+                  <Text style={styles.statValue}>{today?.stats.visitDays ?? 1}</Text>
+                  <Text style={styles.statLabel}>
+                    {isRTL ? 'ڕۆژ' : 'Visits'}
+                  </Text>
+                </View>
+                <View style={styles.statBox}>
+                  <Text style={styles.statValue}>{energy}</Text>
+                  <Text style={styles.statLabel}>
+                    {isRTL ? 'وزە' : 'Energy'}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.statBox}>
-                <Text style={styles.statValue}>{today?.stats.visitDays ?? 1}</Text>
-                <Text style={styles.statLabel}>
-                  {isRTL ? 'ڕۆژ' : 'Visits'}
+
+              <View style={styles.dimensionsSection}>
+                <Text style={[styles.dimensionsTitle, isRTL && styles.rtlText]}>
+                  {s.vibeDimensionsTitle[language]}
                 </Text>
-              </View>
-              <View style={styles.statBox}>
-                <Text style={styles.statValue}>{energy}</Text>
-                <Text style={styles.statLabel}>
-                  {isRTL ? 'وزە' : 'Energy'}
-                </Text>
+                {dimensions.map((dim) => (
+                  <View key={dim.id} style={[styles.dimRow, isRTL && styles.rowRtl]}>
+                    <Text
+                      style={[styles.dimLabel, isRTL && styles.rtlText]}
+                      numberOfLines={1}
+                    >
+                      {dim.emoji} {dim.label[language]}
+                    </Text>
+                    <View style={styles.dimTrack}>
+                      <View
+                        style={[
+                          styles.dimFill,
+                          {
+                            width: `${dim.score}%` as `${number}%`,
+                            backgroundColor: dim.color,
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text style={styles.dimScore}>{dim.score}</Text>
+                  </View>
+                ))}
               </View>
             </View>
-          </View>
+          </ScrollView>
 
           <View style={[styles.actions, isRTL && styles.rowRtl]}>
             {Platform.OS === 'web' && (
@@ -237,15 +287,22 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 420,
+    maxHeight: '90%',
     backgroundColor: colors.surface,
     borderRadius: radii.lg,
     padding: spacing.md,
     gap: spacing.md,
   },
+  cardScroll: { flexShrink: 1 },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rowRtl: { flexDirection: 'row-reverse' },
   eyebrow: { fontSize: 13, fontWeight: '800', color: colors.secondary },
-  closeBtn: { padding: 6 },
+  closeBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   closeText: { fontSize: 16, fontWeight: '700', color: colors.textMuted },
   poster: {
     backgroundColor: '#EAF3EC',
@@ -277,8 +334,51 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(43, 102, 85, 0.14)',
   },
   statBox: { alignItems: 'center' },
-  statValue: { fontSize: 18, fontWeight: '800', color: colors.primary },
+  statValue: { fontSize: 18, fontWeight: '800', color: colors.primary, fontVariant: ['tabular-nums'] },
   statLabel: { fontSize: 11, fontWeight: '600', color: colors.textMuted },
+  dimensionsSection: {
+    width: '100%',
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(43, 102, 85, 0.14)',
+    gap: 6,
+  },
+  dimensionsTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.secondary,
+    marginBottom: 2,
+  },
+  dimRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dimLabel: {
+    width: 86,
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  dimTrack: {
+    flex: 1,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
+    overflow: 'hidden',
+  },
+  dimFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  dimScore: {
+    width: 24,
+    textAlign: 'right',
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.primary,
+    fontVariant: ['tabular-nums'],
+  },
   actions: { flexDirection: 'row', gap: spacing.sm },
   primaryBtn: {
     flex: 1,

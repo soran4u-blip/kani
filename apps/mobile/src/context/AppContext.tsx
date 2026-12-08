@@ -12,6 +12,8 @@ import {
   JournalEntry,
   MemoryRecord,
   PlacedValleyProp,
+  PlanCategory,
+  PlanItem,
   ReadingAnswers,
   RitualId,
   SpiritAccessoryId,
@@ -28,11 +30,13 @@ import {
   WeeklyRecap,
   checkinMessageFor,
   companionNameFor,
+  computeVibeDimensions,
   dailyFallbackFor,
   earnedDecorations,
   greetingFor,
   nextDecoration,
   scoreReading,
+  storyOfDayFor,
   voiceOptionFor,
 } from '@kac/shared';
 import { api, ApiError, TodayResponse, VoiceStatus } from '../services/api';
@@ -52,6 +56,7 @@ const STORAGE_KEYS = {
   accessory: 'kac.accessory',
   spiritColor: 'kac.spiritColor',
   placedProps: 'kac.placedProps',
+  planItems: 'kac.planItems',
 } as const;
 
 async function saveSession(token: string, user: UserProfile) {
@@ -134,6 +139,10 @@ interface AppContextValue {
   setSpiritColor: (id: SpiritColorId) => void;
   placedProps: PlacedValleyProp[];
   toggleValleyProp: (id: ValleyPropId) => void;
+  planItems: PlanItem[];
+  addPlanItem: (category: PlanCategory, title: string) => void;
+  togglePlanItem: (id: string) => void;
+  deletePlanItem: (id: string) => void;
   subscription: SubscriptionRecord | null;
   quota: UsageQuota | null;
   quotaError: string | null;
@@ -209,6 +218,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [accessory, setAccessoryState] = useState<SpiritAccessoryId>('none');
   const [spiritColor, setSpiritColorState] = useState<SpiritColorId>('sage');
   const [placedProps, setPlacedProps] = useState<PlacedValleyProp[]>([]);
+  const [planItems, setPlanItems] = useState<PlanItem[]>([]);
   const [subscription, setSubscription] = useState<SubscriptionRecord | null>(null);
   const [quota, setQuota] = useState<UsageQuota | null>(null);
   const [quotaError, setQuotaError] = useState<string | null>(null);
@@ -239,6 +249,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (Array.isArray(u.placedProps)) {
       setPlacedProps(u.placedProps);
       AsyncStorage.setItem(STORAGE_KEYS.placedProps, JSON.stringify(u.placedProps)).catch(
+        () => undefined,
+      );
+    }
+    if (Array.isArray(u.planItems)) {
+      setPlanItems(u.planItems);
+      AsyncStorage.setItem(STORAGE_KEYS.planItems, JSON.stringify(u.planItems)).catch(
         () => undefined,
       );
     }
@@ -274,6 +290,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           [, savedAccessory],
           [, savedColor],
           [, savedProps],
+          [, savedPlans],
         ] = await AsyncStorage.multiGet([
           STORAGE_KEYS.token,
           STORAGE_KEYS.user,
@@ -281,6 +298,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           STORAGE_KEYS.accessory,
           STORAGE_KEYS.spiritColor,
           STORAGE_KEYS.placedProps,
+          STORAGE_KEYS.planItems,
         ]);
         if (savedSpeak === '1') setSpeakReplies(true);
         if (savedAccessory) setAccessoryState(savedAccessory as SpiritAccessoryId);
@@ -289,6 +307,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           try {
             const parsed = JSON.parse(savedProps) as PlacedValleyProp[];
             if (Array.isArray(parsed)) setPlacedProps(parsed);
+          } catch {
+            // ignore corrupt cache
+          }
+        }
+        if (savedPlans) {
+          try {
+            const parsed = JSON.parse(savedPlans) as PlanItem[];
+            if (Array.isArray(parsed)) setPlanItems(parsed);
           } catch {
             // ignore corrupt cache
           }
@@ -471,6 +497,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setMemories([]);
     setJournal([]);
     setHasUnsavedChatForDiary(false);
+    setPlanItems([]);
+    AsyncStorage.removeItem(STORAGE_KEYS.planItems).catch(() => undefined);
     setToday(null);
     setSubscription(null);
     setQuota(null);
@@ -601,6 +629,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       earned: earnedDecorations(stats),
       next: nextDecoration(stats),
       quests,
+      story: storyOfDayFor(day, language, companionNameFor(user, language)),
+      dimensions: computeVibeDimensions({
+        archetype: user?.readingArchetype,
+        stats,
+        memories,
+        planItems,
+      }),
     });
   };
 
@@ -826,6 +861,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const commitPlanItems = (next: PlanItem[]) => {
+    setPlanItems(next);
+    AsyncStorage.setItem(STORAGE_KEYS.planItems, JSON.stringify(next)).catch(() => undefined);
+    if (user) setUser({ ...user, planItems: next });
+    setToday((prev) =>
+      prev
+        ? {
+            ...prev,
+            dimensions: computeVibeDimensions({
+              archetype: user?.readingArchetype,
+              stats: prev.stats,
+              memories,
+              planItems: next,
+            }),
+          }
+        : prev,
+    );
+    if (token) {
+      api
+        .updateProfile(token, { planItems: next })
+        .then(() => loadToday())
+        .catch(() => undefined);
+    }
+  };
+
+  const addPlanItem = (category: PlanCategory, title: string) => {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const item: PlanItem = {
+      id: `plan_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      category,
+      title: trimmed.slice(0, 140),
+      done: false,
+      createdAt: new Date().toISOString(),
+    };
+    commitPlanItems([item, ...planItems].slice(0, 50));
+  };
+
+  const togglePlanItem = (id: string) => {
+    commitPlanItems(planItems.map((p) => (p.id === id ? { ...p, done: !p.done } : p)));
+  };
+
+  const deletePlanItem = (id: string) => {
+    commitPlanItems(planItems.filter((p) => p.id !== id));
+  };
+
   const clearLastPlantedMemory = () => setLastPlantedMemory(null);
   const clearQuotaError = () => setQuotaError(null);
 
@@ -1016,6 +1097,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSpiritColor,
       placedProps,
       toggleValleyProp,
+      planItems,
+      addPlanItem,
+      togglePlanItem,
+      deletePlanItem,
       subscription,
       quota,
       quotaError,
@@ -1066,6 +1151,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       accessory,
       spiritColor,
       placedProps,
+      planItems,
       subscription,
       quota,
       quotaError,

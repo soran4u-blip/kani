@@ -7,6 +7,7 @@ import {
   UserProfile,
   companionNameFor,
   getCharacterById,
+  storyOfDayFor,
 } from '@kac/shared';
 import { newId, repo } from '../../db/index.js';
 import { buildCharacterSystemPrompt } from '../ai/promptBuilder.js';
@@ -56,6 +57,9 @@ export async function runExchange(params: {
     createdAt: new Date().toISOString(),
   };
 
+  const companionName = companionNameFor(user, language);
+  const todayStory = storyOfDayFor(new Date().toISOString().slice(0, 10), language, companionName);
+
   const [result, extracted] = await Promise.all([
     generateCompanionReply({
       systemPrompt: buildCharacterSystemPrompt({
@@ -64,6 +68,8 @@ export async function runExchange(params: {
         memories: recalled,
         language,
         profileSummary: profile?.summary,
+        planItems: user.planItems,
+        story: todayStory,
       }),
       history,
       userMessage: content,
