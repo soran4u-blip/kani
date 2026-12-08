@@ -536,7 +536,9 @@ export function WorldScreen() {
                   <TouchableOpacity
                     style={styles.navIconBtn}
                     onPress={toggleSoundscape}
+                    accessibilityRole="button"
                     accessibilityLabel={soundscapeOn ? s.soundscapeOn[language] : s.soundscapeOff[language]}
+                    accessibilityState={{ checked: soundscapeOn }}
                   >
                     <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
                       {soundscapeOn ? '🎵' : '🔇'}
@@ -1112,6 +1114,7 @@ export function WorldScreen() {
                   <TouchableOpacity
                     style={styles.thumbIconBtn}
                     onPress={() => void handlePickPhoto()}
+                    accessibilityRole="button"
                     accessibilityLabel={s.attachPhoto[language]}
                   >
                     <Text style={styles.iconCircleText}>📷</Text>
