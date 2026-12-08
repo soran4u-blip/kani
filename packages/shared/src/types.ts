@@ -106,7 +106,7 @@ export interface UserProfile {
   spiritColor?: SpiritColorId;
   /** Placed custom 3D valley props synced across devices. */
   placedProps?: PlacedValleyProp[];
-  /** Tolan-style structured Plans, Goals & Lists synced across devices. */
+  /** Structured Plans, Goals & Lists synced across devices. */
   planItems?: PlanItem[];
   /** Number of Zagros Valley story chapters unlocked by the user. */
   storyChapter?: number;
