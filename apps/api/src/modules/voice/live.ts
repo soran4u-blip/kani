@@ -110,7 +110,7 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
       const speaker = message.role === 'assistant' ? companionNameFor(user, language) : user.displayName;
       return `${speaker}: ${message.content.slice(0, 1000)}`;
     })
-    .join('\\n')
+    .join('\n')
     .slice(-7000);
   const recalledMemories = recallMemories(
     memories,
@@ -139,7 +139,7 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
           historyContext,
         ]
       : []),
-  ].join('\\n\\n');
+  ].join('\n\n');
 
   const voiceName = GEMINI_LIVE_VOICES[user.voiceId ?? 'warm'] ?? 'Kore';
   let closed = false;
