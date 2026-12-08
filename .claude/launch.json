@@ -4,9 +4,35 @@
     {
       "name": "mobile-web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "web", "--workspace=apps/mobile", "--", "--port", "8081"],
+      "runtimeArgs": [
+        "run",
+        "web",
+        "--workspace=apps/mobile",
+        "--",
+        "--port",
+        "8081"
+      ],
       "port": 8081,
-      "env": { "BROWSER": "none" }
+      "env": {
+        "BROWSER": "none"
+      }
+    },
+    {
+      "name": "mobile-web-clear",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "web",
+        "--workspace=apps/mobile",
+        "--",
+        "--port",
+        "8081",
+        "--clear"
+      ],
+      "port": 8081,
+      "env": {
+        "BROWSER": "none"
+      }
     }
   ]
 }
