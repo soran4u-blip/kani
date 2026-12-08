@@ -85,9 +85,9 @@ const MOUNTAINS_FAR: Array<{ x: number; z: number; r: number; h: number }> = [
 
 const BACK_TREES: Array<[number, number, number]> = [
   [-4.4, -1.6, 0.9],
-  [-3.6, -2.9, 1.1],
+  [-4.6, -2.2, 1.1],
   [4.3, -1.4, 1.0],
-  [3.7, -2.9, 0.85],
+  [4.6, -2.2, 0.85],
   [-0.9, -3.1, 0.92],
   [-5.1, -0.3, 0.8],
   [5.0, -0.2, 0.82],
@@ -414,6 +414,29 @@ function Mountains({ p }: { p: ValleyPalette }) {
   );
 }
 
+/** Terraced hills tucked against the mountains, in soft stacked tiers. */
+const TERRACES: Array<{ x: number; z: number; r: number }> = [
+  { x: -3.7, z: -3.2, r: 1.1 },
+  { x: 3.7, z: -3.2, r: 1.05 },
+];
+
+function TerracedHills({ p }: { p: ValleyPalette }) {
+  return (
+    <group>
+      {TERRACES.map((t, i) => (
+        <group key={i} position={[t.x, 0, t.z]}>
+          {[0, 1, 2].map((tier) => (
+            <mesh key={tier} position={[0, 0.11 + tier * 0.22, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[t.r * (1 - tier * 0.3), t.r * (1 - tier * 0.3) + 0.06, 0.22, 32]} />
+              <meshStandardMaterial color={tier % 2 === 0 ? p.grassTint : p.ground} roughness={1} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
 function House({ p, position }: { p: ValleyPalette; position: [number, number, number] }) {
   const glow = p.lightsOn ? 1.45 : 0.05;
   return (
@@ -554,31 +577,72 @@ function TeaHouse({ p, position }: { p: ValleyPalette; position: [number, number
   );
 }
 
+/** The stream's centre line: a gentle S-curve that crosses z = -1 under the bridge. */
+const STREAM_Z = -1.0;
+function streamZ(x: number): number {
+  return STREAM_Z + 0.32 * Math.sin(x * 0.75);
+}
+
+/** A flat ribbon that follows the stream's curve, lying on the ground. */
+function streamRibbon(width: number, y: number): THREE.BufferGeometry {
+  const steps = 64;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const x = -6.6 + (13.2 * i) / steps;
+    const z = streamZ(x);
+    // Offset across the curve so the width stays even where it bends.
+    const slope = 0.32 * 0.75 * Math.cos(x * 0.75);
+    const len = Math.hypot(1, slope);
+    const nx = (-slope / len) * (width / 2);
+    const nz = (1 / len) * (width / 2);
+    positions.push(x - nx, y, z - nz, x + nx, y, z + nz);
+    if (i < steps) {
+      const a = i * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function Stream({ p, season }: { p: ValleyPalette; season: Season }) {
   const glintRef = useRef<Group>(null);
+  const bank = useMemo(() => streamRibbon(0.72, 0.008), []);
+  const water = useMemo(() => streamRibbon(0.56, 0.02), []);
+  useEffect(
+    () => () => {
+      bank.dispose();
+      water.dispose();
+    },
+    [bank, water],
+  );
   useFrame(({ clock }) => {
     if (!glintRef.current || season === 'winter') return;
     const t = clock.getElapsedTime();
     glintRef.current.children.forEach((child, i) => {
-      child.position.x = (((t * 0.45 + i * 1.9) % 10) - 5);
+      const x = ((t * 0.45 + i * 1.9) % 10) - 5;
+      child.position.x = x;
+      child.position.z = streamZ(x) + (i % 2 === 0 ? 1 : -1) * 0.1;
     });
   });
 
   return (
     <group>
       {/* Riverbed bank */}
-      <mesh position={[0, 0.008, -1.0]} rotation={[-Math.PI / 2, 0, 0.05]} receiveShadow>
-        <planeGeometry args={[13, 0.72]} />
+      <mesh geometry={bank} receiveShadow>
         <meshStandardMaterial color="#7C7768" roughness={0.95} />
       </mesh>
       {/* Water surface */}
-      <mesh position={[0, 0.02, -1.0]} rotation={[-Math.PI / 2, 0, 0.05]} receiveShadow>
-        <planeGeometry args={[13, 0.56]} />
+      <mesh geometry={water} receiveShadow>
         <meshStandardMaterial color={p.water} roughness={0.18} metalness={0.22} />
       </mesh>
       {/* Animated water glints */}
       {season !== 'winter' && (
-        <group ref={glintRef} position={[0, 0.028, -1.0]} rotation={[0, -0.05, 0]}>
+        <group ref={glintRef} position={[0, 0.028, 0]}>
           {[0, 1, 2, 3, 4].map((i) => (
             <mesh key={i} position={[i * 2 - 4, 0, (i % 2 === 0 ? 1 : -1) * 0.1]} rotation={[-Math.PI / 2, 0, 0]}>
               <planeGeometry args={[0.35, 0.04]} />
@@ -589,13 +653,18 @@ function Stream({ p, season }: { p: ValleyPalette; season: Season }) {
       )}
       {/* River rocks */}
       {RIVER_ROCKS.map(([x, z, s], i) => (
-        <mesh key={i} position={[x, 0.04, z]} scale={[s * 1.1, s * 0.65, s * 0.9]} castShadow>
+        <mesh
+          key={i}
+          position={[x, 0.04, streamZ(x) + (z - STREAM_Z)]}
+          scale={[s * 1.1, s * 0.65, s * 0.9]}
+          castShadow
+        >
           <sphereGeometry args={[0.12, 16, 12]} />
           <meshStandardMaterial color="#9A9589" roughness={0.92} />
         </mesh>
       ))}
       {/* Arched wooden bridge with handrails */}
-      <group position={[0, 0.08, -1.0]}>
+      <group position={[0, 0.08, streamZ(0)]} rotation={[0, -Math.atan(0.32 * 0.75), 0]}>
         <mesh castShadow receiveShadow>
           <boxGeometry args={[0.62, 0.06, 0.92]} />
           <meshStandardMaterial color="#8A6A45" roughness={0.85} />
@@ -675,8 +744,8 @@ function Tree({
         </mesh>
       ))}
       {p.snowCaps && !p.blossoms && (
-        <mesh position={[0, 1.08, 0]} scale={[1, 0.45, 1]}>
-          <sphereGeometry args={[0.24, 20, 12]} />
+        <mesh position={[0, 1.15, 0.02]} scale={[1, 0.5, 1]}>
+          <sphereGeometry args={[0.23, 20, 12]} />
           <meshStandardMaterial color="#F7F9FA" roughness={0.85} />
         </mesh>
       )}
@@ -1091,6 +1160,7 @@ export function ValleyScene({
         <ValleyGrass p={p} />
         <MeadowBlooms p={p} />
         <Stream p={p} season={season} />
+        <TerracedHills p={p} />
         <House p={p} position={[-2.6, 0, -2.2]} />
         <TeaHouse p={p} position={[2.6, 0, -2.2]} />
         {BACK_TREES.map(([x, z, s], i) => (
