@@ -546,7 +546,9 @@ export function WorldScreen() {
                 <TouchableOpacity
                   style={[styles.moreBtn, darkSky && styles.moreBtnDark]}
                   onPress={() => setShowMoreMenu((v) => !v)}
+                  accessibilityRole="button"
                   accessibilityLabel={s.moreMenu[language]}
+                  accessibilityState={{ expanded: showMoreMenu }}
                 >
                   <Text style={[styles.navLinkText, darkSky && styles.textOnDark]} numberOfLines={1}>
                     ☰ {s.moreMenu[language]}
@@ -558,6 +560,8 @@ export function WorldScreen() {
                 <TouchableOpacity
                   style={styles.navLink}
                   onPress={() => setTalkMode((t) => !t)}
+                  accessibilityRole="button"
+                  accessibilityLabel={talkMode ? s.exitTalkMode[language] : s.talkMode[language]}
                 >
                   <Text style={[styles.navLinkText, darkSky && styles.textOnDark]} numberOfLines={1}>
                     {talkMode ? s.exitTalkMode[language] : s.talkMode[language]}
@@ -578,7 +582,12 @@ export function WorldScreen() {
               </>
             )}
 
-            <TouchableOpacity style={styles.langSwitch} onPress={toggleLanguage}>
+            <TouchableOpacity
+              style={styles.langSwitch}
+              onPress={toggleLanguage}
+              accessibilityRole="button"
+              accessibilityLabel={strings.switchLanguage}
+            >
               <Text style={styles.langSwitchText} numberOfLines={1}>
                 {strings.switchLanguage}
               </Text>
@@ -1112,6 +1121,8 @@ export function WorldScreen() {
                 <TouchableOpacity
                   style={styles.callOrbBtn}
                   onPress={() => void handleOpenChat(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={s.callCompanion[language]}
                 >
                   <Text style={styles.callOrbText} numberOfLines={1}>
                     🎙️ {s.callCompanion[language]}
@@ -1121,6 +1132,8 @@ export function WorldScreen() {
                 <TouchableOpacity
                   style={styles.thumbActionBtn}
                   onPress={() => void handleOpenChat(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel={s.chatAction[language]}
                 >
                   <Text style={styles.thumbActionText} numberOfLines={1}>
                     💬 {s.chatAction[language]}
@@ -1134,6 +1147,9 @@ export function WorldScreen() {
                     setOpenDecoration(null);
                     setShowStyleDrawer((v) => !v);
                   }}
+                  accessibilityRole="button"
+                  accessibilityLabel={s.styleAction[language]}
+                  accessibilityState={{ expanded: showStyleDrawer }}
                 >
                   <Text
                     style={[
