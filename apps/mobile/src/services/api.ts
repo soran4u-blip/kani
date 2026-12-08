@@ -44,9 +44,27 @@ export interface VoiceStatus {
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
 
+/**
+ * On web, a configured localhost API only works on this machine. When the page
+ * is opened from another device (for example http://192.168.1.14:8081 on a
+ * phone), talk to the API on the same host the page came from instead.
+ */
+function webBaseUrl(configured: string | undefined): string {
+  if (!configured || typeof window === 'undefined') return configured ?? '';
+  let parsed: URL;
+  try {
+    parsed = new URL(configured);
+  } catch {
+    return configured;
+  }
+  const pageHost = window.location.hostname;
+  if (!LOCAL_HOSTS.includes(parsed.hostname) || LOCAL_HOSTS.includes(pageHost)) return configured;
+  return `${parsed.protocol}//${pageHost}:${parsed.port || '4000'}`;
+}
+
 function resolveBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
-  if (Platform.OS === 'web') return configured ?? '';
+  if (Platform.OS === 'web') return webBaseUrl(configured);
   const target = configured ?? 'http://localhost:3000';
 
   let parsed: URL;
