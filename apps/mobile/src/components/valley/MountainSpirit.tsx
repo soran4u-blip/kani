@@ -178,11 +178,11 @@ export function MountainSpirit({
     }
 
     root.current.position.y += (y - root.current.position.y) * lerpK;
-    body.current.scale.set(
-      1 / Math.sqrt(bodySquash),
-      bodySquash,
-      1 / Math.sqrt(bodySquash),
-    );
+    // Ease body squash between moods instead of snapping on state changes.
+    const bodyScaleX = 1 / Math.sqrt(bodySquash);
+    body.current.scale.x += (bodyScaleX - body.current.scale.x) * lerpK;
+    body.current.scale.y += (bodySquash - body.current.scale.y) * lerpK;
+    body.current.scale.z += (bodyScaleX - body.current.scale.z) * lerpK;
     body.current.rotation.z += (tilt - body.current.rotation.z) * lerpK;
 
     head.current.position.y = 0.42 + headBob;
@@ -204,10 +204,14 @@ export function MountainSpirit({
     }
 
     if (browL.current && browR.current) {
-      browL.current.position.y = 0.165 + browLift;
-      browR.current.position.y = 0.165 + browLift;
-      browL.current.rotation.z = 0.08 + browTilt;
-      browR.current.rotation.z = -0.08 - browTilt;
+      const leftBrowY = 0.165 + browLift;
+      const rightBrowY = 0.165 + browLift;
+      const leftBrowRotation = 0.08 + browTilt;
+      const rightBrowRotation = -0.08 - browTilt;
+      browL.current.position.y += (leftBrowY - browL.current.position.y) * lerpK;
+      browR.current.position.y += (rightBrowY - browR.current.position.y) * lerpK;
+      browL.current.rotation.z += (leftBrowRotation - browL.current.rotation.z) * lerpK;
+      browR.current.rotation.z += (rightBrowRotation - browR.current.rotation.z) * lerpK;
     }
 
     // Natural, irregular blinks rather than a visibly repeating timer.
@@ -227,11 +231,21 @@ export function MountainSpirit({
         : mood === 'listening'
           ? 1.14
           : 1;
-    leftEye.current?.scale.set(1, eyeScaleY, 1);
-    rightEye.current?.scale.set(1, eyeScaleY, 1);
+    // Keep blinks crisp, but ease the wider listening/sleepy eye poses.
+    const eyeLerpK = isBlinking ? 1 : lerpK;
+    if (leftEye.current) {
+      leftEye.current.scale.y += (eyeScaleY - leftEye.current.scale.y) * eyeLerpK;
+    }
+    if (rightEye.current) {
+      rightEye.current.scale.y += (eyeScaleY - rightEye.current.scale.y) * eyeLerpK;
+    }
     // Pupils follow the eyelids so a blink reads as a complete eye closure.
-    leftPupil.current?.scale.set(1, eyeScaleY, 1);
-    rightPupil.current?.scale.set(1, eyeScaleY, 1);
+    if (leftPupil.current) {
+      leftPupil.current.scale.y += (eyeScaleY - leftPupil.current.scale.y) * eyeLerpK;
+    }
+    if (rightPupil.current) {
+      rightPupil.current.scale.y += (eyeScaleY - rightPupil.current.scale.y) * eyeLerpK;
+    }
 
     // Gaze drift
     if (mood === 'thinking') {
@@ -248,11 +262,12 @@ export function MountainSpirit({
     }
 
     if (openMouth.current) {
-      openMouth.current.scale.set(1, Math.max(0.01, mouthOpenScale), 1);
-      openMouth.current.visible = mouthOpenScale > 0.05;
+      const targetMouthScale = Math.max(0.01, mouthOpenScale);
+      openMouth.current.scale.y += (targetMouthScale - openMouth.current.scale.y) * lerpK;
+      openMouth.current.visible = openMouth.current.scale.y > 0.05;
     }
     if (smileMouth.current) {
-      smileMouth.current.scale.set(1, smileScaleY, 0.6);
+      smileMouth.current.scale.y += (smileScaleY - smileMouth.current.scale.y) * lerpK;
     }
 
     if (core.current) core.current.emissiveIntensity = glowStrength;
