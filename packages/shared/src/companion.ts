@@ -1,5 +1,22 @@
 import { COMPANION } from './characters.js';
-import type { LocalizedText, SupportedLanguage, UserProfile } from './types.js';
+import type {
+  LocalizedText,
+  PlacedValleyProp,
+  RitualId,
+  SpiritAccessoryId,
+  SpiritColorId,
+  SupportedLanguage,
+  UserProfile,
+  ValleyPropId,
+} from './types.js';
+
+export type {
+  PlacedValleyProp,
+  RitualId,
+  SpiritAccessoryId,
+  SpiritColorId,
+  ValleyPropId,
+};
 
 // ---------------------------------------------------------------------------
 // Personal touches: the companion's name, its voice, and the decorations the
@@ -189,8 +206,6 @@ export function dailyFallbackFor(day: string, language: SupportedLanguage) {
   return { day, line: pick.line[language], activity: pick.activity[language] };
 }
 
-export type SpiritAccessoryId = 'none' | 'blossom_crown' | 'tea_scarf' | 'lantern_charm' | 'gold_sprout';
-
 export interface SpiritAccessory {
   id: SpiritAccessoryId;
   name: LocalizedText;
@@ -242,8 +257,6 @@ export function unlockedAccessories(stats: ValleyStats): SpiritAccessoryId[] {
 }
 
 // --- Spirit Color Variants & Custom Valley Props (Tolan-style Shop) ---------
-
-export type SpiritColorId = 'sage' | 'sky' | 'rose' | 'amber' | 'lavender';
 
 export interface SpiritColorOption {
   id: SpiritColorId;
@@ -307,8 +320,6 @@ export function spiritColorFor(id?: SpiritColorId | string | null): SpiritColorO
   return SPIRIT_COLORS.find((c) => c.id === id) ?? SPIRIT_COLORS[0];
 }
 
-export type ValleyPropId = 'campfire' | 'samovar' | 'pine_grove' | 'flower_ring' | 'stone_arch';
-
 export interface ValleyPropRule {
   id: ValleyPropId;
   name: LocalizedText;
@@ -357,10 +368,72 @@ export const VALLEY_PROP_SLOTS: Array<[number, number]> = [
   [0.0, 3.2],
 ];
 
-export interface PlacedValleyProp {
-  id: ValleyPropId;
-  slot: number;
-}
+export const KURDISH_PROVERBS: Array<{ text: LocalizedText; prompt: LocalizedText }> = [
+  {
+    text: {
+      ckb: 'چیا بە چیا ناگات، بەڵام مرۆڤ بە مرۆڤ دەگات.',
+      en: 'Mountains never meet, yet people always find their way to one another.',
+    },
+    prompt: {
+      ckb: 'کێ هەیە کە ئەمڕۆ بیرت لای بووە؟',
+      en: 'Who crossed your mind today?',
+    },
+  },
+  {
+    text: {
+      ckb: 'دڵۆپ دڵۆپ دەبێت بە گۆم.',
+      en: 'Drop by drop, a quiet spring becomes a lake.',
+    },
+    prompt: {
+      ckb: 'چ هەنگاوێکی بچووک ئەم هەفتەیە شانازی پێوە دەکەیت؟',
+      en: 'What small step are you quietly proud of this week?',
+    },
+  },
+  {
+    text: {
+      ckb: 'هەموو زستانێک بەرەو نەورۆز دەڕوات.',
+      en: 'Every winter walks patiently toward Newroz.',
+    },
+    prompt: {
+      ckb: 'چ چاوەڕوانییەکی خۆش دڵت گەرم دەکاتەوە؟',
+      en: 'What upcoming moment warms your heart right now?',
+    },
+  },
+  {
+    text: {
+      ckb: 'چای گەرم لەگەڵ قسەی خۆشدا تام دەدات.',
+      en: 'Warm tea tastes sweetest beside gentle conversation.',
+    },
+    prompt: {
+      ckb: 'ئەمڕۆ چی پشوویەکی پێ بەخشیت؟',
+      en: 'What brought you a quiet pause today?',
+    },
+  },
+  {
+    text: {
+      ckb: 'ڕێگای دوور بە هەنگاوێکی ئارام دەبڕدرێت.',
+      en: 'A distant mountain path is crossed one steady step at a time.',
+    },
+    prompt: {
+      ckb: 'ئێستا پێویستت بە کام ئارامییە؟',
+      en: 'What kind of calm do you need most right now?',
+    },
+  },
+];
+
+export const PROP_REACTIONS: Record<ValleyPropId, LocalizedText> = {
+  flower_ring: { ckb: 'گوڵە کێوییەکان بۆنی بەهاریان هێنا.', en: 'Wildflowers swirl with spring scent.' },
+  samovar: { ckb: 'سەماوەرەکە چایەکی گەرمی ئامادە کرد.', en: 'The brass samovar puffs warm tea steam.' },
+  campfire: { ckb: 'ئاگردانەکە گەشایەوە و گەرمی بڵاوکردەوە.', en: 'Warm embers crackle brighter in the dusk.' },
+  pine_grove: { ckb: 'دارە کاژەکان بە بای چیا دەلەرێنەوە.', en: 'Twin pines sway in the mountain breeze.' },
+  stone_arch: { ckb: 'بەردەکان یادگاری ڕێگاکەت دەپارێزن.', en: 'The cairn hums quietly with steady strength.' },
+};
+
+export const SPIRIT_TAP_LINES: LocalizedText[] = [
+  { ckb: 'سڵاو! لە دۆڵەکەتدا لێرەم لەگەڵت.', en: 'Hello! Right here with you in our valley.' },
+  { ckb: 'بای چیا ئەمڕۆ زۆر نەرمە.', en: 'The mountain breeze feels gentle today.' },
+  { ckb: 'ئامادەم گوێ لە دڵت بگرم، چەندێک بتەوێت.', en: 'Ready to listen whenever you want to talk.' },
+];
 
 /** Sunstone energy earned from tending your valley across visits, memories, goals, and journals. */
 export function valleyEnergyFor(stats: ValleyStats): number {
@@ -458,6 +531,87 @@ export const COMPANION_STRINGS = {
   placeProp: { ckb: 'دابنێ', en: 'Place' },
   removeProp: { ckb: 'لاببە', en: 'Remove' },
   needEnergy: { ckb: 'پێویستی بە {n} وزەی دۆڵە', en: 'Requires {n} Valley Energy' },
+  signInTab: { ckb: 'چوونەژوورەوە', en: 'Sign In' },
+  newAccountTab: { ckb: 'هەژماری نوێ', en: 'New Account' },
+  emailLabel: { ckb: 'ئیمەیڵ', en: 'Email' },
+  emailPlaceholder: { ckb: 'name@example.com', en: 'name@example.com' },
+  passwordLabel: { ckb: 'وشەی نهێنی', en: 'Password' },
+  passwordPlaceholder: { ckb: 'لانی کەم ٨ پیت', en: 'At least 8 characters' },
+  optionalAccountHint: {
+    ckb: 'ئارەزوومەندانە — بۆ پاراستنی دۆڵەکەت لە نێوان ئامێرەکاندا',
+    en: 'Optional — sync & recover your valley across devices',
+  },
+  signInButton: { ckb: 'چوونەژوورەوە', en: 'Sign In' },
+  authInvalidCredentials: {
+    ckb: 'ئیمەیڵ یان وشەی نهێنی هەڵەیە.',
+    en: 'Invalid email or password.',
+  },
+  accountSectionTitle: { ckb: 'هەژمار و هاوکاتکردن', en: 'Account & Cross-Device Sync' },
+  claimAccountButton: { ckb: 'بەستنەوەی ئیمەیڵ و وشەی نهێنی', en: 'Save Email Recovery' },
+  accountClaimed: {
+    ckb: 'هەژمارەکەت بە ئیمەیڵ پارێزرا.',
+    en: 'Account saved for cross-device recovery.',
+  },
+  signedInAs: { ckb: 'پەیوەستە بە: {email}', en: 'Synced as: {email}' },
+  selectPlan: { ckb: 'هەڵبژاردن', en: 'Choose Plan' },
+  activePlan: { ckb: 'چالاکە', en: 'Active' },
+  dailyMessagesUsed: {
+    ckb: 'نامەکانی ئەمڕۆ: {used} لە {limit}',
+    en: 'Today: {used} / {limit} messages',
+  },
+  dailyLimitReached: {
+    ckb: 'گەیشتیتە سنووری ڕۆژانەی پلانی بەخۆڕایی. دەتوانیت بیگۆڕیت بۆ پلانی پریمیم.',
+    en: 'Daily free message limit reached. Upgrade to Premium for 500 daily messages.',
+  },
+  planAndUsage: { ckb: 'پلان و سنوور', en: 'Plan & Limits' },
+  ritualsTitle: { ckb: 'چالاکییەکانی ئەمڕۆ', en: 'Daily Rituals' },
+  ritualBreathe: { ckb: 'هەناسەدان', en: 'Breathe' },
+  ritualProverb: { ckb: 'پەندی کوردی', en: 'Proverb' },
+  ritualGoal: { ckb: 'ئامانج', en: 'Goal Step' },
+  breatheInhale: { ckb: 'هەناسە هەڵمژە...', en: 'Breathe in...' },
+  breatheHold: { ckb: 'ڕایبگرە...', en: 'Hold gently...' },
+  breatheExhale: { ckb: 'هەناسە بدەرەوە...', en: 'Breathe out...' },
+  breatheComplete: { ckb: 'هەست بە ئارامیی چیاکان بکە.', en: 'Steady as the mountains.' },
+  startBreathing: { ckb: 'دەستپێکردن (١ خولەک)', en: 'Start 1-Min Calm' },
+  stopBreathing: { ckb: 'وەستان', en: 'Pause' },
+  shareReflection: { ckb: 'پاشەکەوت و ناردن بۆ هاوڕێ', en: 'Save & Reflect' },
+  reflectionPlaceholder: {
+    ckb: 'هەستت چۆنە؟ شتێکی کورت بنووسە...',
+    en: 'Write a brief thought or gratitude...',
+  },
+  goalStepPlaceholder: {
+    ckb: 'ئەمڕۆ چ هەنگاوێکی بچووک دەنێیت؟',
+    en: 'What small goal step will you take today?',
+  },
+  ritualSaved: {
+    ckb: 'چالاکییەکە لە دۆڵەکەتدا تۆمار کرا!',
+    en: 'Ritual recorded in your valley!',
+  },
+  weeklyRecap: { ckb: 'پوختەی هەفتە', en: 'Week Recap' },
+  weeklyTitle: { ckb: 'هەفتەکەت لە دۆڵەکەدا', en: 'Your Week in the Valley' },
+  weeklyVisits: { ckb: 'ڕۆژانی سەردان', en: 'Visit Days' },
+  weeklyMemories: { ckb: 'یادەوەری نوێ', en: 'Memories' },
+  weeklyMessages: { ckb: 'نامەکان', en: 'Messages' },
+  weeklyRituals: { ckb: 'چالاکییەکان', en: 'Rituals' },
+  weeklyTopFocus: { ckb: 'بابەتە سەرەکییەکان', en: 'Top Themes' },
+  weeklyDownload: { ckb: 'داگرتنی کارتی هەفتە', en: 'Download Recap PNG' },
+  soundscapeOn: { ckb: 'دەنگی سروشت: داگیرساو', en: 'Valley Audio On' },
+  soundscapeOff: { ckb: 'دەنگی سروشت: کوژاوە', en: 'Valley Audio' },
+  installApp: { ckb: 'دامەزراندنی ئەپ', en: 'Install App' },
+  installOnIOS: { ckb: 'زیادکردن بۆ سکرینی ئایفۆن', en: 'Install on iOS' },
+  iosInstallTitle: { ckb: 'لە سافارییەوە زیادی بکە', en: 'Add to Home Screen' },
+  iosInstallSteps: {
+    ckb: '١. دوگمەی Share دابگرە لە خوارەوە.\n٢. Add to Home Screen هەڵبژێرە.',
+    en: '1. Tap the Share button in Safari.\n2. Scroll down and tap Add to Home Screen.',
+  },
+  offlineBanner: {
+    ckb: 'بێ ئینتەرنێت — زانیارییە پاشەکەوتکراوەکان پیشان دەدرێن',
+    en: 'Offline — showing saved valley data',
+  },
+  webNotifyEnable: { ckb: 'چالاککردنی ئاگادارکردنەوەی وێبگەڕ', en: 'Enable Browser Check-Ins' },
+  webNotifyGranted: { ckb: 'ئاگادارکردنەوەی وێبگەڕ چالاکە', en: 'Browser check-ins active' },
+  testCheckinNow: { ckb: 'نموونەی ئاگادارکردنەوە تاقی بکەرەوە', en: 'Preview Check-In Notification' },
+  signOut: { ckb: 'چوونەدەرەوە', en: 'Sign Out' },
 } satisfies Record<string, LocalizedText>;
 
 // --- Greeting and check-in text --------------------------------------------------

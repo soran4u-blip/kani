@@ -29,14 +29,35 @@ export class MemoryRepository implements Repository {
   private profiles = new Map<string, { summary: string; updatedAt: string }>();
   private journal: JournalEntry[] = [];
   private daily = new Map<string, DailyMoment>();
+  private passwordHashes = new Map<string, string>();
 
-  async createUser(user: UserProfile) {
+  async createUser(user: UserProfile, passwordHash?: string) {
     this.users.set(user.id, user);
+    if (passwordHash) this.passwordHashes.set(user.id, passwordHash);
     return user;
   }
 
   async getUser(id: string) {
     return this.users.get(id) ?? null;
+  }
+
+  async getUserByEmail(email: string) {
+    const target = email.trim().toLowerCase();
+    for (const user of this.users.values()) {
+      if (user.email?.toLowerCase() === target) {
+        return { user, passwordHash: this.passwordHashes.get(user.id) };
+      }
+    }
+    return null;
+  }
+
+  async setUserCredentials(userId: string, email: string, passwordHash: string) {
+    const user = this.users.get(userId);
+    if (!user) return null;
+    const updated: UserProfile = { ...user, email: email.trim().toLowerCase() };
+    this.users.set(userId, updated);
+    this.passwordHashes.set(userId, passwordHash);
+    return updated;
   }
 
   async updateUser(id: string, patch: UserPatch) {
@@ -87,6 +108,17 @@ export class MemoryRepository implements Repository {
   async listMessages(conversationId: string, limit?: number) {
     const list = this.messages.get(conversationId) ?? [];
     return limit ? list.slice(-limit) : [...list];
+  }
+
+  async countUserMessagesSince(userId: string, sinceIso: string) {
+    let n = 0;
+    for (const conv of this.conversations.values()) {
+      if (conv.userId !== userId) continue;
+      for (const m of this.messages.get(conv.id) ?? []) {
+        if (m.role === 'user' && m.createdAt >= sinceIso) n++;
+      }
+    }
+    return n;
   }
 
   async listMemories(userId: string, characterId?: string) {
@@ -154,6 +186,14 @@ export class MemoryRepository implements Repository {
     return n;
   }
 
+  async listDailyMomentsSince(userId: string, sinceDay: string) {
+    const out: DailyMoment[] = [];
+    for (const [key, moment] of this.daily.entries()) {
+      if (key.startsWith(`${userId}:`) && moment.day >= sinceDay) out.push(moment);
+    }
+    return out.sort((a, b) => a.day.localeCompare(b.day));
+  }
+
   async createReport(report: SafetyReport) {
     this.reports.set(report.id, report);
   }
@@ -173,6 +213,12 @@ export class MemoryRepository implements Repository {
   async logEvent(event: Omit<AnalyticsItem, 'id' | 'createdAt'>) {
     this.analytics.push({ ...event, id: newId('evt'), createdAt: new Date().toISOString() });
     if (this.analytics.length > 1000) this.analytics.splice(0, this.analytics.length - 1000);
+  }
+
+  async countEventsSince(userId: string, eventName: string, sinceIso: string) {
+    return this.analytics.filter(
+      (e) => e.userId === userId && e.eventName === eventName && e.createdAt >= sinceIso,
+    ).length;
   }
 
   async recentEvents(limit: number) {

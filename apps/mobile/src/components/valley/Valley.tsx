@@ -9,6 +9,7 @@ import type {
   SpiritColorId,
   TimeOfDay,
   ValleyObject,
+  ValleyPropId,
 } from '@kac/shared';
 import { Canvas } from './r3f';
 import { ValleyScene, ValleyViewMode } from './ValleyScene';
@@ -29,6 +30,8 @@ interface ValleyProps {
   onSpiritPress?: () => void;
   onObjectPress?: (memoryId: string) => void;
   onDecorationPress?: (id: DecorationId) => void;
+  onPropPress?: (id: ValleyPropId) => void;
+  spiritPulseTick?: number;
   /** Shown instead of the 3D valley when the device cannot draw it. */
   fallback: ReactNode;
 }

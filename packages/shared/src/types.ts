@@ -4,6 +4,24 @@ export type SubscriptionTier = 'free' | 'premium_monthly' | 'premium_annual';
 
 export type SubscriptionStatus = 'active' | 'canceled' | 'expired';
 
+export type SpiritAccessoryId =
+  | 'none'
+  | 'blossom_crown'
+  | 'tea_scarf'
+  | 'lantern_charm'
+  | 'gold_sprout';
+
+export type SpiritColorId = 'sage' | 'sky' | 'rose' | 'amber' | 'lavender';
+
+export type ValleyPropId = 'campfire' | 'samovar' | 'pine_grove' | 'flower_ring' | 'stone_arch';
+
+export interface PlacedValleyProp {
+  id: ValleyPropId;
+  slot: number;
+}
+
+export type RitualId = 'breathe' | 'proverb' | 'goal';
+
 export interface LocalizedText {
   ckb: string;
   en: string;
@@ -26,6 +44,12 @@ export interface UserProfile {
   companionName?: string;
   /** Voice picked for spoken replies, one of VOICE_OPTIONS. */
   voiceId?: string;
+  /** Equipped 3D accessory synced across devices. */
+  accessoryId?: SpiritAccessoryId;
+  /** Equipped 3D spirit color theme synced across devices. */
+  spiritColor?: SpiritColorId;
+  /** Placed custom 3D valley props synced across devices. */
+  placedProps?: PlacedValleyProp[];
   /** Local hour (0-23) for the daily check-in. */
   checkinHour: number;
   createdAt: string;
@@ -120,6 +144,25 @@ export interface SubscriptionRecord {
   dailyMessageLimit: number;
   voiceMinutesAllocated: number;
   currentPeriodEnd?: string;
+}
+
+export interface UsageQuota {
+  usedToday: number;
+  dailyLimit: number;
+  tier: SubscriptionTier;
+}
+
+export interface WeeklyRecap {
+  weekStart: string;
+  weekEnd: string;
+  visitDays: number;
+  journalEntries: number;
+  memoriesAdded: number;
+  goalsCount: number;
+  messagesSent: number;
+  ritualsCompleted: number;
+  topCategories: Array<{ category: MemoryCategory; count: number }>;
+  reflection: string;
 }
 
 export interface SafetyReport {

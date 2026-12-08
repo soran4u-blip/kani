@@ -15,8 +15,10 @@ import {
   COMPANION_STRINGS,
   DECORATION_RULES,
   DecorationId,
+  PROP_REACTIONS,
   SPIRIT_ACCESSORIES,
   SPIRIT_COLORS,
+  SPIRIT_TAP_LINES,
   VALLEY_PROPS,
   VALLEY_STRINGS,
   isNewroz,
@@ -27,12 +29,16 @@ import {
   valleyObjectsFor,
 } from '@kac/shared';
 import { CompanionAvatar } from '../components/CompanionAvatar';
+import { OfflineIndicator, PWAInstallButton } from '../components/PWAInstallBanner';
+import { RitualModal } from '../components/RitualModal';
 import { VibeCardModal } from '../components/VibeCardModal';
+import { WeeklyRecapModal } from '../components/WeeklyRecapModal';
 import { Valley } from '../components/valley/Valley';
 import type { SpiritMood } from '../components/valley/palette';
 import { useApp } from '../context/AppContext';
 import { useLiveVoice } from '../services/liveVoice';
 import { PickedPhoto, pickCompressedPhoto } from '../services/photo';
+import { valleySoundscape } from '../services/soundscape';
 import { useHoldToTalk } from '../services/voice';
 import { colors, radii, spacing } from '../theme/tokens';
 
@@ -76,6 +82,11 @@ export function WorldScreen() {
     toggleValleyProp,
     today,
     loadToday,
+    loadWeeklyRecap,
+    completeRitual,
+    quota,
+    quotaError,
+    clearQuotaError,
     loadJournal,
     saveJournal,
     voiceStatus,
@@ -90,16 +101,21 @@ export function WorldScreen() {
   const live = useLiveVoice({ token, language });
   const { stop: stopLive } = live;
   const scrollRef = useRef<ScrollView>(null);
+  const tapIdxRef = useRef(0);
 
   const [quickText, setQuickText] = useState('');
   const [draft, setDraft] = useState('');
   const [pendingPhoto, setPendingPhoto] = useState<PickedPhoto | null>(null);
   const [moodOverride, setMoodOverride] = useState<SpiritMood | null>(null);
+  const [spiritPulseTick, setSpiritPulseTick] = useState(0);
   const [openMemoryId, setOpenMemoryId] = useState<string | null>(null);
   const [openDecoration, setOpenDecoration] = useState<DecorationId | null>(null);
   const [showStyleDrawer, setShowStyleDrawer] = useState(false);
   const [shopTab, setShopTab] = useState<ShopTab>('style');
   const [showVibeCard, setShowVibeCard] = useState(false);
+  const [showRituals, setShowRituals] = useState(false);
+  const [showWeeklyRecap, setShowWeeklyRecap] = useState(false);
+  const [soundscapeOn, setSoundscapeOn] = useState(false);
   const [hideDailyCard, setHideDailyCard] = useState(false);
   const [talkMode, setTalkMode] = useState(false);
   const [voiceMode, setVoiceMode] = useState<VoiceState>('off');
@@ -154,6 +170,34 @@ export function WorldScreen() {
   const time = timeOfDayFor(now);
   const newroz = isNewroz(now);
   const darkSky = time === 'night';
+  const hasCampfire = useMemo(
+    () => placedProps.some((p) => p.id === 'campfire'),
+    [placedProps],
+  );
+
+  useEffect(() => {
+    if (!soundscapeOn) return;
+    valleySoundscape.update({ night: darkSky, hasCampfire });
+  }, [soundscapeOn, darkSky, hasCampfire]);
+
+  useEffect(() => {
+    return () => {
+      valleySoundscape.stop();
+    };
+  }, []);
+
+  const toggleSoundscape = () => {
+    if (soundscapeOn) {
+      valleySoundscape.stop();
+      setSoundscapeOn(false);
+    } else {
+      const ok = valleySoundscape.start({ night: darkSky, hasCampfire });
+      if (ok) {
+        setSoundscapeOn(true);
+        valleySoundscape.playChime('spirit');
+      }
+    }
+  };
 
   const stats = useMemo(
     () =>
@@ -238,11 +282,11 @@ export function WorldScreen() {
     await sendChatMessage(content, photo ?? undefined);
   };
 
-  const handleDailyActivity = async () => {
-    const prompt = today?.moment.activity ?? COMPANION.world.dailyActivityPrompt[language];
-    setTalkMode(false);
-    await openChat();
-    await sendChatMessage(prompt);
+  const handleOpenRituals = () => {
+    setOpenMemoryId(null);
+    setOpenDecoration(null);
+    setShowStyleDrawer(false);
+    setShowRituals(true);
   };
 
   const handleNotebook = async () => {
@@ -341,8 +385,13 @@ export function WorldScreen() {
           objects={objects}
           decorations={today?.earned ?? []}
           placedProps={placedProps}
+          spiritPulseTick={spiritPulseTick}
           onSpiritPress={() => {
-            if (!inChat) void handleOpenChat(false);
+            setSpiritPulseTick((n) => n + 1);
+            valleySoundscape.playChime('spirit');
+            const idx = tapIdxRef.current % SPIRIT_TAP_LINES.length;
+            tapIdxRef.current += 1;
+            flash(SPIRIT_TAP_LINES[idx][language]);
           }}
           onObjectPress={(id) => {
             setShowStyleDrawer(false);
@@ -353,6 +402,10 @@ export function WorldScreen() {
             setShowStyleDrawer(false);
             setOpenMemoryId(null);
             setOpenDecoration(id);
+          }}
+          onPropPress={(id) => {
+            valleySoundscape.playChime('prop');
+            flash(PROP_REACTIONS[id][language]);
           }}
           fallback={
             <View style={styles.fallback}>
@@ -437,6 +490,23 @@ export function WorldScreen() {
                     {s.vibeCard[language]}
                   </Text>
                 </TouchableOpacity>
+                <TouchableOpacity style={styles.navLink} onPress={() => setShowWeeklyRecap(true)}>
+                  <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
+                    {s.weeklyRecap[language]}
+                  </Text>
+                </TouchableOpacity>
+                {Platform.OS === 'web' && (
+                  <TouchableOpacity
+                    style={styles.navLink}
+                    onPress={toggleSoundscape}
+                    accessibilityLabel={soundscapeOn ? s.soundscapeOn[language] : s.soundscapeOff[language]}
+                  >
+                    <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
+                      {soundscapeOn ? '🎵' : '🔇'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                <PWAInstallButton language={language} compact />
               </>
             ) : (
               <>
@@ -477,6 +547,10 @@ export function WorldScreen() {
           </View>
         </View>
       )}
+
+      <View style={styles.offlineWrap} pointerEvents="box-none">
+        <OfflineIndicator language={language} />
+      </View>
 
       {/* VALLEY MODE OVERLAYS */}
       {!inChat && (
@@ -694,10 +768,10 @@ export function WorldScreen() {
               </View>
             )}
 
-            {/* Daily Thought & Prompt Floating Card */}
+            {/* Daily Thought & Rituals Floating Card */}
             {!openMemory && !decorationRule && !showStyleDrawer && !hideDailyCard && (
               <View style={styles.dailyFloat}>
-                <TouchableOpacity style={styles.dailyTouch} onPress={handleDailyActivity}>
+                <TouchableOpacity style={styles.dailyTouch} onPress={handleOpenRituals}>
                   {today && (
                     <>
                       <Text style={[styles.cardEyebrow, isRTL && styles.rtlText]}>
@@ -782,6 +856,23 @@ export function WorldScreen() {
       {inChat && !talkMode && (
         <View style={styles.chatOverlay} pointerEvents="box-none">
           <View style={styles.chatSheet}>
+            {(quotaError || (quota && quota.usedToday >= quota.dailyLimit)) && (
+              <View style={[styles.quotaBanner, isRTL && styles.rowRtl]}>
+                <Text style={[styles.quotaBannerText, isRTL && styles.rtlText]}>
+                  {quotaError ?? s.dailyLimitReached[language]}
+                </Text>
+                <TouchableOpacity
+                  style={styles.quotaUpgradeBtn}
+                  onPress={() => {
+                    clearQuotaError();
+                    setScreen('paywall');
+                  }}
+                >
+                  <Text style={styles.quotaUpgradeText}>{s.selectPlan[language]}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             {lastPlantedMemory && (
               <TouchableOpacity
                 style={[styles.plantedBanner, isRTL && styles.rowRtl]}
@@ -1098,6 +1189,27 @@ export function WorldScreen() {
         language={language}
         today={today}
       />
+
+      <RitualModal
+        visible={showRituals}
+        onClose={() => setShowRituals(false)}
+        language={language}
+        companionName={companionName}
+        onMoodChange={setMoodOverride}
+        onCompleteRitual={completeRitual}
+        onOpenChatPrompt={(prompt) => {
+          setTalkMode(false);
+          void openChat().then(() => sendChatMessage(prompt));
+        }}
+      />
+
+      <WeeklyRecapModal
+        visible={showWeeklyRecap}
+        onClose={() => setShowWeeklyRecap(false)}
+        language={language}
+        companionName={companionName}
+        loadRecap={loadWeeklyRecap}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -1179,6 +1291,35 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   noticeText: { fontSize: 13, fontWeight: '600', color: colors.text },
+  offlineWrap: {
+    position: 'absolute',
+    top: 72,
+    left: spacing.md,
+    right: spacing.md,
+    alignItems: 'center',
+    zIndex: 25,
+  },
+  quotaBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FEF2F2',
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  quotaBannerText: { flex: 1, fontSize: 12, fontWeight: '700', color: colors.danger },
+  quotaUpgradeBtn: {
+    minHeight: 36,
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: radii.pill,
+    paddingHorizontal: 12,
+  },
+  quotaUpgradeText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
 
   // Valley HUD
   hudContainer: {

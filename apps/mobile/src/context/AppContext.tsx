@@ -3,28 +3,33 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ChatMessage,
+  COMPANION,
   COMPANION_STRINGS,
   Conversation,
   JournalEntry,
   MemoryRecord,
   PlacedValleyProp,
   ReadingAnswers,
+  RitualId,
   SpiritAccessoryId,
   SpiritColorId,
+  SubscriptionRecord,
+  SubscriptionTier,
   SupportedLanguage,
-  COMPANION,
-  VALLEY_PROPS,
-  ValleyPropId,
-  scoreReading,
   UI_STRINGS,
   UIStrings,
+  UsageQuota,
   UserProfile,
+  VALLEY_PROPS,
+  ValleyPropId,
+  WeeklyRecap,
   checkinMessageFor,
   companionNameFor,
   dailyFallbackFor,
   earnedDecorations,
   greetingFor,
   nextDecoration,
+  scoreReading,
   voiceOptionFor,
 } from '@kac/shared';
 import { api, ApiError, TodayResponse, VoiceStatus } from '../services/api';
@@ -90,6 +95,19 @@ function homeScreenFor(user: UserProfile): ScreenName {
   return user.readingArchetype ? 'match' : 'reading';
 }
 
+function parseApiError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    try {
+      const parsed = JSON.parse(err.message) as { error?: string };
+      if (parsed?.error) return parsed.error;
+    } catch {
+      // plain text body
+    }
+    return err.message || fallback;
+  }
+  return fallback;
+}
+
 interface AppContextValue {
   /** True while a saved session is being restored at launch. */
   booting: boolean;
@@ -113,7 +131,19 @@ interface AppContextValue {
   setSpiritColor: (id: SpiritColorId) => void;
   placedProps: PlacedValleyProp[];
   toggleValleyProp: (id: ValleyPropId) => void;
-  registerUser: (displayName: string) => Promise<void>;
+  subscription: SubscriptionRecord | null;
+  quota: UsageQuota | null;
+  quotaError: string | null;
+  clearQuotaError: () => void;
+  registerUser: (
+    displayName: string,
+    email?: string,
+    password?: string,
+  ) => Promise<string | null>;
+  loginUser: (email: string, password: string) => Promise<string | null>;
+  claimAccount: (email: string, password: string) => Promise<string | null>;
+  selectPlan: (tier: SubscriptionTier) => Promise<boolean>;
+  signOut: () => Promise<void>;
   /** Saves the reading answers and moves on to the match. False if saving failed. */
   submitReading: (answers: ReadingAnswers) => Promise<boolean>;
   /** Saves the check-in choice, finishes onboarding and opens the world. */
@@ -130,6 +160,8 @@ interface AppContextValue {
   /** Today's line and activity, and the valley's decorations. */
   today: TodayResponse | null;
   loadToday: () => Promise<void>;
+  loadWeeklyRecap: () => Promise<WeeklyRecap | null>;
+  completeRitual: (ritual: RitualId, note?: string) => Promise<MemoryRecord | null>;
   journal: JournalEntry[];
   loadJournal: () => Promise<void>;
   /** Writes a journal entry about the current conversation. False if it could not. */
@@ -172,6 +204,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [accessory, setAccessoryState] = useState<SpiritAccessoryId>('none');
   const [spiritColor, setSpiritColorState] = useState<SpiritColorId>('sage');
   const [placedProps, setPlacedProps] = useState<PlacedValleyProp[]>([]);
+  const [subscription, setSubscription] = useState<SubscriptionRecord | null>(null);
+  const [quota, setQuota] = useState<UsageQuota | null>(null);
+  const [quotaError, setQuotaError] = useState<string | null>(null);
   const [today, setToday] = useState<TodayResponse | null>(null);
   const [journal, setJournal] = useState<JournalEntry[]>([]);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus | null>(null);
@@ -185,6 +220,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setConversationState(conv);
   };
 
+  /** Applies synced visual customizations from the server user profile. */
+  const syncValleyLookFromUser = (u: UserProfile) => {
+    if (u.accessoryId) {
+      setAccessoryState(u.accessoryId);
+      AsyncStorage.setItem(STORAGE_KEYS.accessory, u.accessoryId).catch(() => undefined);
+    }
+    if (u.spiritColor) {
+      setSpiritColorState(u.spiritColor);
+      AsyncStorage.setItem(STORAGE_KEYS.spiritColor, u.spiritColor).catch(() => undefined);
+    }
+    if (Array.isArray(u.placedProps)) {
+      setPlacedProps(u.placedProps);
+      AsyncStorage.setItem(STORAGE_KEYS.placedProps, JSON.stringify(u.placedProps)).catch(
+        () => undefined,
+      );
+    }
+  };
+
   /** Updates the profile and keeps the copy saved on the device in step. */
   const setUser = (next: UserProfile) => {
     setUserState(next);
@@ -193,20 +246,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const refreshSubscription = async (authToken: string) => {
+    try {
+      const res = await api.getSubscription(authToken);
+      setSubscription(res.subscription);
+      setQuota(res.quota);
+    } catch {
+      // keep existing state when offline
+    }
+  };
+
   // Restore a saved session at launch.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [[, savedToken], [, savedUser], [, savedSpeak], [, savedAccessory], [, savedColor], [, savedProps]] =
-          await AsyncStorage.multiGet([
-            STORAGE_KEYS.token,
-            STORAGE_KEYS.user,
-            STORAGE_KEYS.speakReplies,
-            STORAGE_KEYS.accessory,
-            STORAGE_KEYS.spiritColor,
-            STORAGE_KEYS.placedProps,
-          ]);
+        const [
+          [, savedToken],
+          [, savedUser],
+          [, savedSpeak],
+          [, savedAccessory],
+          [, savedColor],
+          [, savedProps],
+        ] = await AsyncStorage.multiGet([
+          STORAGE_KEYS.token,
+          STORAGE_KEYS.user,
+          STORAGE_KEYS.speakReplies,
+          STORAGE_KEYS.accessory,
+          STORAGE_KEYS.spiritColor,
+          STORAGE_KEYS.placedProps,
+        ]);
         if (savedSpeak === '1') setSpeakReplies(true);
         if (savedAccessory) setAccessoryState(savedAccessory as SpiritAccessoryId);
         if (savedColor) setSpiritColorState(savedColor as SpiritColorId);
@@ -226,11 +295,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           await AsyncStorage.setItem(STORAGE_KEYS.user, JSON.stringify(restored));
         } catch (err) {
           if (err instanceof ApiError && (err.status === 401 || err.status === 404)) {
-            // Token expired, or the account no longer exists on the server.
             await clearSession();
             return;
           }
-          // Server unreachable: continue with the profile saved on the device.
           restored = savedUser ? (JSON.parse(savedUser) as UserProfile) : null;
         }
         if (!restored || cancelled) return;
@@ -238,6 +305,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setToken(savedToken);
         setUserState(restored);
         setLanguage(restored.preferredLanguage);
+        syncValleyLookFromUser(restored);
         setScreen(homeScreenFor(restored));
         api
           .listMemories(savedToken, COMPANION.id)
@@ -245,6 +313,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             if (!cancelled) setMemories(res.memories);
           })
           .catch(() => undefined);
+        void refreshSubscription(savedToken);
       } catch {
         // Storage unavailable: start fresh.
       } finally {
@@ -280,21 +349,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const registerUser = async (displayName: string) => {
+  const registerUser = async (
+    displayName: string,
+    email?: string,
+    password?: string,
+  ): Promise<string | null> => {
     try {
       const res = await api.register({
         displayName,
+        ...(email ? { email } : {}),
+        ...(password ? { password } : {}),
         preferredLanguage: language,
         isAdultVerified: true,
         aiDisclosureAccepted: true,
       });
       setToken(res.token);
       setUserState(res.user);
+      syncValleyLookFromUser(res.user);
       await saveSession(res.token, res.user).catch(() => undefined);
-    } catch {
+      void refreshSubscription(res.token);
+      setScreen('reading');
+      return null;
+    } catch (err) {
+      // Explicit validation/conflict error from server (e.g. duplicate email)
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+        return parseApiError(err, 'Could not register');
+      }
+      // Network offline preview fallback
       setUserState({
         id: 'local_user',
         displayName,
+        ...(email ? { email } : {}),
         preferredLanguage: language,
         isAdultVerified: true,
         aiDisclosureAccepted: true,
@@ -304,8 +389,86 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         checkinHour: 20,
         createdAt: new Date().toISOString(),
       });
+      setScreen('reading');
+      return null;
     }
-    setScreen('reading');
+  };
+
+  const loginUser = async (email: string, password: string): Promise<string | null> => {
+    try {
+      const res = await api.login(email, password);
+      setToken(res.token);
+      setUserState(res.user);
+      setLanguage(res.user.preferredLanguage);
+      syncValleyLookFromUser(res.user);
+      await saveSession(res.token, res.user).catch(() => undefined);
+      setConversation(null);
+      setMessages([]);
+      api
+        .listMemories(res.token, COMPANION.id)
+        .then((m) => setMemories(m.memories))
+        .catch(() => undefined);
+      void refreshSubscription(res.token);
+      setScreen(homeScreenFor(res.user));
+      return null;
+    } catch (err) {
+      return parseApiError(err, COMPANION_STRINGS.authInvalidCredentials[language]);
+    }
+  };
+
+  const claimAccount = async (email: string, password: string): Promise<string | null> => {
+    if (!token) return 'Not signed in';
+    try {
+      const res = await api.claimAccount(token, email, password);
+      setUser(res.user);
+      return null;
+    } catch (err) {
+      return parseApiError(err, 'Could not save account');
+    }
+  };
+
+  const selectPlan = async (tier: SubscriptionTier): Promise<boolean> => {
+    if (!token) {
+      setSubscription({
+        id: 'local_sub',
+        userId: user?.id ?? 'local_user',
+        tier,
+        status: 'active',
+        dailyMessageLimit: tier === 'free' ? 25 : 500,
+        voiceMinutesAllocated: tier === 'free' ? 0 : 60,
+      });
+      setQuota({
+        usedToday: quota?.usedToday ?? 0,
+        dailyLimit: tier === 'free' ? 25 : 500,
+        tier,
+      });
+      return true;
+    }
+    try {
+      const res = await api.selectSubscription(token, tier);
+      setSubscription(res.subscription);
+      setQuota(res.quota);
+      setQuotaError(null);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const signOut = async () => {
+    await cancelCheckins().catch(() => undefined);
+    await clearSession().catch(() => undefined);
+    setToken(null);
+    setUserState(null);
+    setConversation(null);
+    setMessages([]);
+    setMemories([]);
+    setJournal([]);
+    setToday(null);
+    setSubscription(null);
+    setQuota(null);
+    setQuotaError(null);
+    setScreen('auth');
   };
 
   const submitReading = async (answers: ReadingAnswers): Promise<boolean> => {
@@ -325,7 +488,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // Offline preview (no account on the server): score on the device.
     const result = scoreReading(answers, language);
     const now = new Date().toISOString();
     setUser({ ...user, readingArchetype: result.archetype, selectedCharacterId: COMPANION.id });
@@ -349,7 +511,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const completeOnboarding = async (allowCheckins: boolean, checkinHour?: number) => {
     if (!user) return;
-    // Check-ins count as on only when the phone allows notifications too.
     const allowed = allowCheckins ? await ensureCheckinPermission().catch(() => false) : false;
     const enabled = allowCheckins && (allowed || Platform.OS === 'web');
     const hour = checkinHour ?? user.checkinHour ?? 20;
@@ -419,6 +580,66 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const loadWeeklyRecap = async (): Promise<WeeklyRecap | null> => {
+    if (token) {
+      try {
+        return await api.weeklyRecap(token, language);
+      } catch {
+        // fallback below
+      }
+    }
+    const now = new Date();
+    const start = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+    return {
+      weekStart: localDay(start),
+      weekEnd: localDay(now),
+      visitDays: today?.stats.visitDays ?? 1,
+      journalEntries: journal.length,
+      memoriesAdded: memories.length,
+      goalsCount: memories.filter((m) => m.isActive && m.category === 'goal').length,
+      messagesSent: messages.filter((m) => m.role === 'user').length,
+      ritualsCompleted: 0,
+      topCategories: [],
+      reflection:
+        language === 'ckb'
+          ? 'هەفتەیەکی ئارام لە دۆڵەکەتدا بەڕێوە برد.'
+          : 'You kept a calm, steady rhythm in your valley this week.',
+    };
+  };
+
+  const completeRitual = async (ritual: RitualId, note?: string): Promise<MemoryRecord | null> => {
+    if (token) {
+      try {
+        const res = await api.completeRitual(token, { ritual, note, language });
+        if (res.memory) {
+          setMemories((prev) => [res.memory!, ...prev]);
+          setLastPlantedMemory(res.memory);
+          void loadToday();
+          return res.memory;
+        }
+        return null;
+      } catch {
+        // fallback below
+      }
+    }
+    if (note?.trim()) {
+      const now = new Date().toISOString();
+      const mem: MemoryRecord = {
+        id: `local_ritual_${Date.now()}`,
+        userId: user?.id ?? 'local_user',
+        characterId: COMPANION.id,
+        category: ritual === 'goal' ? 'goal' : 'note',
+        content: note.trim(),
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setMemories((prev) => [mem, ...prev]);
+      return mem;
+    }
+    return null;
+  };
+
   const loadJournal = async () => {
     if (!token) return;
     try {
@@ -474,13 +695,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(STORAGE_KEYS.speakReplies, next ? '1' : '0').catch(() => undefined);
   };
 
-  // What the speech service can do, once signed in.
   useEffect(() => {
     if (!token) return;
     api.voiceStatus(token).then(setVoiceStatus).catch(() => setVoiceStatus(null));
   }, [token]);
 
-  // Keep the next few check-ins scheduled with up-to-date text.
   useEffect(() => {
     if (!user?.onboardingCompleted) return;
     if (!user.notificationsEnabled) {
@@ -509,7 +728,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     today?.moment.day,
   ]);
 
-  // Tapping a check-in notification opens the chat.
   const openChatRef = useRef<() => Promise<void>>(async () => undefined);
   useEffect(() => onCheckinOpened(() => void openChatRef.current()), []);
 
@@ -517,7 +735,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!conversationRef.current) {
       if (token) {
         try {
-          // Continue the most recent conversation, or start the first one.
           const { conversations } = await api.listConversations(token);
           const res =
             conversations.length > 0
@@ -538,11 +755,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setAccessory = (id: SpiritAccessoryId) => {
     setAccessoryState(id);
     AsyncStorage.setItem(STORAGE_KEYS.accessory, id).catch(() => undefined);
+    if (user) setUser({ ...user, accessoryId: id });
+    if (token) {
+      api.updateProfile(token, { accessoryId: id }).catch(() => undefined);
+    }
   };
 
   const setSpiritColor = (id: SpiritColorId) => {
     setSpiritColorState(id);
     AsyncStorage.setItem(STORAGE_KEYS.spiritColor, id).catch(() => undefined);
+    if (user) setUser({ ...user, spiritColor: id });
+    if (token) {
+      api.updateProfile(token, { spiritColor: id }).catch(() => undefined);
+    }
   };
 
   const toggleValleyProp = (id: ValleyPropId) => {
@@ -553,11 +778,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ? prev.filter((p) => p.id !== id)
         : [...prev, { id, slot: rule?.defaultSlot ?? prev.length % 5 }];
       AsyncStorage.setItem(STORAGE_KEYS.placedProps, JSON.stringify(next)).catch(() => undefined);
+      if (user) setUser({ ...user, placedProps: next });
+      if (token) {
+        api.updateProfile(token, { placedProps: next }).catch(() => undefined);
+      }
       return next;
     });
   };
 
   const clearLastPlantedMemory = () => setLastPlantedMemory(null);
+  const clearQuotaError = () => setQuotaError(null);
 
   const sendChatMessage = async (
     text: string,
@@ -568,6 +798,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const conv = conversationRef.current;
     setSendingMessage(true);
+    setQuotaError(null);
     try {
       if (token && conv) {
         try {
@@ -582,14 +813,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ? { ...res.userMessage, imageDataUrl: image.dataUrl }
             : res.userMessage;
           setMessages((prev) => [...prev, userMsgWithImage, res.assistantMessage]);
+          if (res.quota) setQuota(res.quota);
           if (res.createdMemories?.length) {
             setMemories((prev) => [...res.createdMemories, ...prev]);
             setLastPlantedMemory(res.createdMemories[0]);
           }
           if (speakReplies) speak(res.assistantMessage.content);
           return;
-        } catch {
-          // fallback below
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 429) {
+            try {
+              const body = JSON.parse(err.message) as { quota?: UsageQuota };
+              if (body.quota) setQuota(body.quota);
+            } catch {
+              // ignore
+            }
+            setQuotaError(COMPANION_STRINGS.dailyLimitReached[language]);
+            return;
+          }
+          // fallback below for network failure
         }
       }
 
@@ -729,7 +971,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSpiritColor,
       placedProps,
       toggleValleyProp,
+      subscription,
+      quota,
+      quotaError,
+      clearQuotaError,
       registerUser,
+      loginUser,
+      claimAccount,
+      selectPlan,
+      signOut,
       submitReading,
       completeOnboarding,
       openChat,
@@ -744,6 +994,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       saveCompanionSettings,
       today,
       loadToday,
+      loadWeeklyRecap,
+      completeRitual,
       journal,
       loadJournal,
       saveJournal,
@@ -754,6 +1006,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       speaking,
       speak,
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       today,
       journal,
@@ -765,6 +1018,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       accessory,
       spiritColor,
       placedProps,
+      subscription,
+      quota,
+      quotaError,
       booting,
       screen,
       language,

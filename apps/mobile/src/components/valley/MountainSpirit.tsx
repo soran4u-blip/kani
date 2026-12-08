@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { Group, Mesh, MeshStandardMaterial, PointLight } from 'three';
 import type { SpiritAccessoryId, SpiritColorId } from '@kac/shared';
 import { spiritColorFor } from '@kac/shared';
@@ -9,6 +9,7 @@ interface Props {
   mood: SpiritMood;
   accessory?: SpiritAccessoryId;
   spiritColor?: SpiritColorId;
+  pulseTick?: number;
   position?: [number, number, number];
   onPress?: () => void;
 }
@@ -37,6 +38,7 @@ export function MountainSpirit({
   mood,
   accessory = 'none',
   spiritColor = 'sage',
+  pulseTick = 0,
   position = [0, 0, 0],
   onPress,
 }: Props) {
@@ -62,6 +64,13 @@ export function MountainSpirit({
   const cheekR = useRef<MeshStandardMaterial>(null);
   const scarfTail = useRef<Mesh>(null);
   const charmOrb = useRef<Group>(null);
+  const pulse = useRef(0);
+
+  useEffect(() => {
+    if (pulseTick && pulseTick > 0) {
+      pulse.current = 1;
+    }
+  }, [pulseTick]);
 
   useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
@@ -69,17 +78,26 @@ export function MountainSpirit({
     const lerpK = 1 - Math.exp(-8 * dt);
     if (!root.current || !body.current || !head.current) return;
 
+    let tapHop = 0;
+    let tapWave = 0;
+    if (pulse.current > 0.001) {
+      pulse.current = Math.max(0, pulse.current - dt * 2.2);
+      const s = Math.sin(pulse.current * Math.PI);
+      tapHop = s * 0.24;
+      tapWave = s * 0.65;
+    }
+
     // --- Target pose per mood ---
-    let y = 0.55 + Math.sin(t * 1.6) * 0.04;
-    let bodySquash = 1 + Math.sin(t * 1.6) * 0.015;
+    let y = 0.55 + Math.sin(t * 1.6) * 0.04 + tapHop;
+    let bodySquash = 1 + Math.sin(t * 1.6) * 0.015 - tapHop * 0.18;
     let headBob = 0;
     let tilt = 0;
     let headTiltX = 0;
     let lookY = 0;
-    let glowStrength = 0.6 + Math.sin(t * 1.2) * 0.08;
-    let cheekOpacity = 0.44;
-    let armLRotZ = 0.25 + Math.sin(t * 1.6) * 0.05;
-    let armRRotZ = -0.25 - Math.sin(t * 1.6) * 0.05;
+    let glowStrength = 0.6 + Math.sin(t * 1.2) * 0.08 + tapWave * 0.6;
+    let cheekOpacity = 0.44 + tapWave * 0.3;
+    let armLRotZ = 0.25 + Math.sin(t * 1.6) * 0.05 + tapWave;
+    let armRRotZ = -0.25 - Math.sin(t * 1.6) * 0.05 - tapWave;
     let armRRotX = 0;
     let browLift = 0;
     let browTilt = 0;

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { SubscriptionRecord } from '@kac/shared';
+import { SubscriptionRecord, UsageQuota } from '@kac/shared';
 import { newId, repo } from '../../db/index.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { AuthenticatedRequest, requireAuth } from '../../middleware/auth.js';
@@ -9,15 +9,38 @@ export const subscriptionsRouter = Router();
 
 subscriptionsRouter.use(requireAuth);
 
+export function utcDayStartIso(): string {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+}
+
+export async function quotaForUser(userId: string): Promise<{ subscription: SubscriptionRecord; quota: UsageQuota }> {
+  let sub = await repo().getSubscription(userId);
+  if (!sub) {
+    sub = await repo().saveSubscription({
+      id: newId('sub'),
+      userId,
+      tier: 'free',
+      status: 'active',
+      dailyMessageLimit: 25,
+      voiceMinutesAllocated: 0,
+    });
+  }
+  const usedToday = await repo().countUserMessagesSince(userId, utcDayStartIso());
+  return {
+    subscription: sub,
+    quota: {
+      usedToday,
+      dailyLimit: sub.dailyMessageLimit,
+      tier: sub.tier,
+    },
+  };
+}
+
 subscriptionsRouter.get(
   '/me',
   asyncHandler<AuthenticatedRequest>(async (req, res) => {
-    const sub = await repo().getSubscription(req.auth!.userId);
-    if (!sub) {
-      res.status(404).json({ error: 'Subscription not found' });
-      return;
-    }
-    res.json({ subscription: sub });
+    res.json(await quotaForUser(req.auth!.userId));
   }),
 );
 
@@ -25,7 +48,6 @@ const selectTierSchema = z.object({
   tier: z.enum(['free', 'premium_monthly', 'premium_annual']),
 });
 
-// NOTE: no payment check yet. Any signed-in user can switch to premium.
 subscriptionsRouter.post(
   '/select',
   asyncHandler<AuthenticatedRequest>(async (req, res) => {
@@ -47,7 +69,9 @@ subscriptionsRouter.post(
       dailyMessageLimit: isPremium ? 500 : 25,
       voiceMinutesAllocated: isPremium ? 60 : 0,
       currentPeriodEnd: isPremium
-        ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+        ? new Date(
+            Date.now() + (parsed.data.tier === 'premium_annual' ? 365 : 30) * 24 * 60 * 60 * 1000,
+          ).toISOString()
         : undefined,
     };
 
@@ -58,6 +82,6 @@ subscriptionsRouter.post(
       metadata: { tier: parsed.data.tier },
     });
 
-    res.json({ subscription: updated });
+    res.json(await quotaForUser(userId));
   }),
 );

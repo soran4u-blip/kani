@@ -428,7 +428,53 @@ const PROP_RENDERERS: Record<ValleyPropId, () => React.JSX.Element> = {
   stone_arch: StoneArchProp,
 };
 
-export function CustomValleyProps({ placed }: { placed: PlacedValleyProp[] }) {
+function InteractiveProp({
+  slotPos,
+  onPress,
+  children,
+}: {
+  slotPos: [number, number];
+  onPress?: () => void;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<Group>(null);
+  const pulse = useRef(0);
+
+  useFrame((_, delta) => {
+    if (!ref.current) return;
+    if (pulse.current > 0.001) {
+      pulse.current = Math.max(0, pulse.current - Math.min(delta, 0.05) * 2.8);
+      const lift = Math.sin(pulse.current * Math.PI) * 0.22;
+      const scale = 1 + Math.sin(pulse.current * Math.PI) * 0.14;
+      ref.current.position.y = lift;
+      ref.current.scale.setScalar(scale);
+    } else {
+      ref.current.position.y = 0;
+      ref.current.scale.setScalar(1);
+    }
+  });
+
+  return (
+    <group
+      position={[slotPos[0], 0, slotPos[1]]}
+      onClick={(e: { stopPropagation: () => void }) => {
+        e.stopPropagation();
+        pulse.current = 1;
+        onPress?.();
+      }}
+    >
+      <group ref={ref}>{children}</group>
+    </group>
+  );
+}
+
+export function CustomValleyProps({
+  placed,
+  onPropPress,
+}: {
+  placed: PlacedValleyProp[];
+  onPropPress?: (id: ValleyPropId) => void;
+}) {
   return (
     <group>
       {placed.map((item) => {
@@ -436,9 +482,13 @@ export function CustomValleyProps({ placed }: { placed: PlacedValleyProp[] }) {
         const Comp = PROP_RENDERERS[item.id];
         if (!Comp) return null;
         return (
-          <group key={item.id} position={[slotPos[0], 0, slotPos[1]]}>
+          <InteractiveProp
+            key={item.id}
+            slotPos={slotPos}
+            onPress={onPropPress ? () => onPropPress(item.id) : undefined}
+          >
             <Comp />
-          </group>
+          </InteractiveProp>
         );
       })}
     </group>

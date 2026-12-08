@@ -24,6 +24,12 @@ model User {
   companionName        String?
   /// Voice the user picked for spoken replies (see VOICE_OPTIONS in @kac/shared).
   voiceId              String?
+  /// Equipped 3D accessory synced across devices.
+  accessoryId          String?
+  /// Equipped 3D spirit color theme synced across devices.
+  spiritColor          String?
+  /// Custom 3D valley props placed by the user.
+  placedProps          Json?
   /// Local hour (0-23) for the daily check-in.
   checkinHour          Int              @default(20)
   /// Short profile of the user, rewritten by the nightly memory tidy.
@@ -98,6 +104,7 @@ model Message {
   conversationId String
   role           String
   content        String
+  imageDataUrl   String?
   createdAt      DateTime @default(now())
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)

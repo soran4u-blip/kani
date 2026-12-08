@@ -69,6 +69,9 @@ export default function App() {
         "body, input, textarea, button, div, span { font-family: 'Plus Jakarta Sans', 'Vazirmatn', system-ui, -apple-system, sans-serif; }";
       document.head.appendChild(style);
     }
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    }
   }, []);
 
   return (

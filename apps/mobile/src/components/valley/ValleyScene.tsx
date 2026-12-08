@@ -9,6 +9,7 @@ import type {
   SpiritColorId,
   TimeOfDay,
   ValleyObject,
+  ValleyPropId,
 } from '@kac/shared';
 import { useFrame, useThree } from './r3f';
 import { MountainSpirit } from './MountainSpirit';
@@ -41,6 +42,8 @@ export interface ValleySceneProps {
   onSpiritPress?: () => void;
   onObjectPress?: (memoryId: string) => void;
   onDecorationPress?: (id: DecorationId) => void;
+  onPropPress?: (id: ValleyPropId) => void;
+  spiritPulseTick?: number;
 }
 
 type Press = (e: { stopPropagation: () => void }) => void;
@@ -716,6 +719,8 @@ export function ValleyScene({
   onSpiritPress,
   onObjectPress,
   onDecorationPress,
+  onPropPress,
+  spiritPulseTick = 0,
 }: ValleySceneProps) {
   const p = paletteFor(season, time);
   const world = useRef<Group>(null);
@@ -787,7 +792,7 @@ export function ValleyScene({
         ))}
         {newroz && <NewrozFires />}
         <Decorations earned={decorations} onPress={onDecorationPress} />
-        <CustomValleyProps placed={placedProps} />
+        <CustomValleyProps placed={placedProps} onPropPress={onPropPress} />
 
         {objects.map((o) => {
           const press = pressHandler(onObjectPress ? () => onObjectPress(o.memoryId) : undefined);
@@ -826,6 +831,7 @@ export function ValleyScene({
           mood={mood}
           accessory={accessory}
           spiritColor={spiritColor}
+          pulseTick={spiritPulseTick}
           position={[0, 0, 1.2]}
           onPress={onSpiritPress}
         />

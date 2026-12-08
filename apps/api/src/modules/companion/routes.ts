@@ -1,9 +1,19 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ValleyStats, earnedDecorations, nextDecoration } from '@kac/shared';
-import { repo } from '../../db/index.js';
+import {
+  COMPANION,
+  MemoryCategory,
+  MemoryRecord,
+  ValleyStats,
+  WeeklyRecap,
+  companionNameFor,
+  earnedDecorations,
+  nextDecoration,
+} from '@kac/shared';
+import { newId, repo } from '../../db/index.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { AuthenticatedRequest, requireAuth } from '../../middleware/auth.js';
+import { callModel, hasRealProvider } from '../ai/gateway.js';
 import { maybeTidyProfile } from '../memory/tidy.js';
 import { dailyMomentFor } from './daily.js';
 import { writeJournalEntry } from './journal.js';
@@ -62,6 +72,145 @@ companionRouter.get(
       earned: earnedDecorations(stats),
       next: nextDecoration(stats),
     });
+  }),
+);
+
+companionRouter.get(
+  '/weekly',
+  asyncHandler<AuthenticatedRequest>(async (req, res) => {
+    const user = await repo().getUser(req.auth!.userId);
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+    const langParsed = languageSchema.safeParse(req.query.language);
+    const language = langParsed.success ? langParsed.data : user.preferredLanguage;
+
+    const now = new Date();
+    const start = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+    const weekStart = start.toISOString().slice(0, 10);
+    const weekEnd = now.toISOString().slice(0, 10);
+    const sinceIso = start.toISOString();
+
+    const [moments, journals, memories, messagesSent, ritualsCompleted] = await Promise.all([
+      repo().listDailyMomentsSince(user.id, weekStart),
+      repo().listJournalEntries(user.id, 100),
+      repo().listMemories(user.id),
+      repo().countUserMessagesSince(user.id, sinceIso),
+      repo().countEventsSince(user.id, 'ritual_completed', sinceIso),
+    ]);
+
+    const weeklyJournals = journals.filter((j) => j.createdAt >= sinceIso);
+    const activeMemories = memories.filter((m) => m.isActive);
+    const weeklyMemories = activeMemories.filter((m) => m.createdAt >= sinceIso);
+
+    const categoryMap = new Map<MemoryCategory, number>();
+    for (const m of activeMemories) {
+      categoryMap.set(m.category, (categoryMap.get(m.category) ?? 0) + 1);
+    }
+    const topCategories = Array.from(categoryMap.entries())
+      .map(([category, count]) => ({ category, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 3);
+
+    const goalsCount = activeMemories.filter((m) => m.category === 'goal').length;
+    const visitDays = Math.max(1, moments.length);
+    const name = companionNameFor(user, language);
+
+    let reflection =
+      language === 'ckb'
+        ? `ئەم هەفتەیە ${visitDays} ڕۆژ سەردانی دۆڵەکەت کرد و ${weeklyMemories.length} یادەوەری نوێ چێنران. بەردەوام بە بە هەنگاوی ئارام.`
+        : `This week you spent ${visitDays} day(s) in the valley and planted ${weeklyMemories.length} new memories. Keep moving at your own calm pace.`;
+
+    if (hasRealProvider() && (weeklyMemories.length > 0 || weeklyJournals.length > 0)) {
+      try {
+        const sample = [
+          ...weeklyMemories.slice(0, 5).map((m) => `- ${m.content}`),
+          ...weeklyJournals.slice(0, 2).map((j) => `- Journal: ${j.content}`),
+        ].join('\n');
+        const generated = await callModel({
+          system: [
+            `You are ${name}, a gentle Zagros mountain spirit companion writing a 2-sentence weekly reflection for ${user.displayName}.`,
+            'Be warm, personal, and encouraging without quoting private text verbatim.',
+            language === 'ckb'
+              ? 'Write naturally in Central Kurdish (Sorani, Arabic script).'
+              : 'Write naturally in English.',
+          ].join('\n'),
+          messages: [
+            {
+              role: 'user',
+              content: `Weekly stats: ${visitDays} visit days, ${weeklyMemories.length} new memories, ${weeklyJournals.length} journal notes, ${ritualsCompleted} rituals.\nHighlights:\n${sample}`,
+            },
+          ],
+        });
+        if (generated.trim()) reflection = generated.trim();
+      } catch {
+        // Keep clean fallback reflection
+      }
+    }
+
+    const recap: WeeklyRecap = {
+      weekStart,
+      weekEnd,
+      visitDays,
+      journalEntries: weeklyJournals.length,
+      memoriesAdded: weeklyMemories.length,
+      goalsCount,
+      messagesSent,
+      ritualsCompleted,
+      topCategories,
+      reflection,
+    };
+    res.json({ recap });
+  }),
+);
+
+const ritualSchema = z.object({
+  ritual: z.enum(['breathe', 'proverb', 'goal']),
+  note: z.string().trim().max(300).optional(),
+  language: languageSchema.default('ckb'),
+});
+
+companionRouter.post(
+  '/ritual',
+  asyncHandler<AuthenticatedRequest>(async (req, res) => {
+    const parsed = ritualSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid ritual payload' });
+      return;
+    }
+
+    const user = await repo().getUser(req.auth!.userId);
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    const { ritual, note } = parsed.data;
+    await repo().logEvent({
+      userId: user.id,
+      eventName: 'ritual_completed',
+      metadata: { ritual, hasNote: Boolean(note) },
+    });
+
+    let memory: MemoryRecord | undefined;
+    if (note && !user.memoryPaused && (ritual === 'goal' || ritual === 'proverb')) {
+      const now = new Date().toISOString();
+      memory = {
+        id: newId('mem'),
+        userId: user.id,
+        characterId: COMPANION.id,
+        category: ritual === 'goal' ? 'goal' : 'note',
+        content: note,
+        sourceMessageId: `ritual_${ritual}`,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await repo().createMemories([memory]);
+    }
+
+    res.status(201).json({ ok: true, ...(memory ? { memory } : {}) });
   }),
 );
 

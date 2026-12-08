@@ -12,6 +12,7 @@ import { newId, repo } from '../../db/index.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { AuthenticatedRequest, requireAuth } from '../../middleware/auth.js';
 import { ProviderError } from '../ai/gateway.js';
+import { quotaForUser } from '../subscriptions/routes.js';
 import { runExchange } from './exchange.js';
 
 export const conversationsRouter = Router();
@@ -120,6 +121,12 @@ conversationsRouter.post(
       return;
     }
 
+    const { quota } = await quotaForUser(owned.user.id);
+    if (quota.usedToday >= quota.dailyLimit) {
+      res.status(429).json({ error: 'Daily message limit reached', quota });
+      return;
+    }
+
     try {
       const result = await runExchange({
         ...owned,
@@ -127,7 +134,10 @@ conversationsRouter.post(
         image: parsed.data.image,
         language: parsed.data.language ?? owned.user.preferredLanguage,
       });
-      res.status(201).json(result);
+      res.status(201).json({
+        ...result,
+        quota: { ...quota, usedToday: quota.usedToday + 1 },
+      });
     } catch (err) {
       res.status(502).json({ error: providerFailure(err) });
     }
@@ -143,6 +153,12 @@ conversationsRouter.post(
     const parsed = sendMessageSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Message content is required' });
+      return;
+    }
+
+    const { quota } = await quotaForUser(owned.user.id);
+    if (quota.usedToday >= quota.dailyLimit) {
+      res.status(429).json({ error: 'Daily message limit reached', quota });
       return;
     }
 
@@ -163,7 +179,7 @@ conversationsRouter.post(
         send({ type: 'delta', text: chunk });
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
-      send({ type: 'done', ...result });
+      send({ type: 'done', ...result, quota: { ...quota, usedToday: quota.usedToday + 1 } });
     } catch (err) {
       let message = 'Something went wrong';
       try {

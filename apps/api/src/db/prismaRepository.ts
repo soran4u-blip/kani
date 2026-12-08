@@ -7,7 +7,10 @@ import type {
   JournalEntry,
   MemoryCategory,
   MemoryRecord,
+  PlacedValleyProp,
   SafetyReport,
+  SpiritAccessoryId,
+  SpiritColorId,
   SubscriptionRecord,
   SubscriptionStatus,
   SubscriptionTier,
@@ -39,6 +42,9 @@ const toUser = (u: UserRow): UserProfile => ({
   onboardingCompleted: u.onboardingCompleted,
   companionName: u.companionName ?? undefined,
   voiceId: u.voiceId ?? undefined,
+  accessoryId: (u.accessoryId as SpiritAccessoryId | null) ?? undefined,
+  spiritColor: (u.spiritColor as SpiritColorId | null) ?? undefined,
+  placedProps: Array.isArray(u.placedProps) ? (u.placedProps as unknown as PlacedValleyProp[]) : undefined,
   checkinHour: u.checkinHour,
   createdAt: iso(u.createdAt),
 });
@@ -67,6 +73,7 @@ const toMessage = (m: MessageRow): ChatMessage => ({
   conversationId: m.conversationId,
   role: m.role as ChatMessage['role'],
   content: m.content,
+  imageDataUrl: m.imageDataUrl ?? undefined,
   createdAt: iso(m.createdAt),
 });
 
@@ -111,11 +118,12 @@ export class PrismaRepository implements Repository {
 
   constructor(private readonly prisma: PrismaClient) {}
 
-  async createUser(user: UserProfile) {
+  async createUser(user: UserProfile, passwordHash?: string) {
     const row = await this.prisma.user.create({
       data: {
         id: user.id,
         email: user.email,
+        passwordHash,
         displayName: user.displayName,
         preferredLanguage: user.preferredLanguage,
         isAdultVerified: user.isAdultVerified,
@@ -127,6 +135,11 @@ export class PrismaRepository implements Repository {
         onboardingCompleted: user.onboardingCompleted,
         companionName: user.companionName,
         voiceId: user.voiceId,
+        accessoryId: user.accessoryId,
+        spiritColor: user.spiritColor,
+        placedProps: user.placedProps
+          ? (user.placedProps as unknown as Prisma.InputJsonValue)
+          : undefined,
         checkinHour: user.checkinHour,
         createdAt: new Date(user.createdAt),
       },
@@ -139,9 +152,38 @@ export class PrismaRepository implements Repository {
     return row ? toUser(row) : null;
   }
 
+  async getUserByEmail(email: string) {
+    const row = await this.prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
+    return row ? { user: toUser(row), passwordHash: row.passwordHash ?? undefined } : null;
+  }
+
+  async setUserCredentials(userId: string, email: string, passwordHash: string) {
+    try {
+      const row = await this.prisma.user.update({
+        where: { id: userId },
+        data: { email: email.trim().toLowerCase(), passwordHash },
+      });
+      return toUser(row);
+    } catch (err) {
+      if (isNotFound(err)) return null;
+      throw err;
+    }
+  }
+
   async updateUser(id: string, patch: UserPatch) {
     try {
-      return toUser(await this.prisma.user.update({ where: { id }, data: patch }));
+      const { placedProps, ...rest } = patch;
+      return toUser(
+        await this.prisma.user.update({
+          where: { id },
+          data: {
+            ...rest,
+            ...(placedProps !== undefined
+              ? { placedProps: placedProps as unknown as Prisma.InputJsonValue }
+              : {}),
+          },
+        }),
+      );
     } catch (err) {
       if (isNotFound(err)) return null;
       throw err;
@@ -204,6 +246,7 @@ export class PrismaRepository implements Repository {
             id: m.id,
             role: m.role,
             content: m.content,
+            imageDataUrl: m.imageDataUrl,
             createdAt: new Date(m.createdAt),
           })),
         },
@@ -219,6 +262,7 @@ export class PrismaRepository implements Repository {
           conversationId,
           role: m.role,
           content: m.content,
+          imageDataUrl: m.imageDataUrl,
           createdAt: new Date(m.createdAt),
         })),
       }),
@@ -237,6 +281,16 @@ export class PrismaRepository implements Repository {
       take: limit,
     });
     return rows.reverse().map(toMessage);
+  }
+
+  async countUserMessagesSince(userId: string, sinceIso: string) {
+    return this.prisma.message.count({
+      where: {
+        role: 'user',
+        createdAt: { gte: new Date(sinceIso) },
+        conversation: { userId },
+      },
+    });
   }
 
   async listMemories(userId: string, characterId?: string) {
@@ -341,6 +395,14 @@ export class PrismaRepository implements Repository {
     return this.prisma.dailyMoment.count({ where: { userId } });
   }
 
+  async listDailyMomentsSince(userId: string, sinceDay: string) {
+    const rows = await this.prisma.dailyMoment.findMany({
+      where: { userId, day: { gte: sinceDay } },
+      orderBy: { day: 'asc' },
+    });
+    return rows.map((row) => ({ day: row.day, line: row.line, activity: row.activity }));
+  }
+
   async createReport(report: SafetyReport) {
     await this.prisma.report.create({
       data: {
@@ -377,6 +439,12 @@ export class PrismaRepository implements Repository {
         eventName: event.eventName,
         metadata: event.metadata as Prisma.InputJsonValue | undefined,
       },
+    });
+  }
+
+  async countEventsSince(userId: string, eventName: string, sinceIso: string) {
+    return this.prisma.analyticsEvent.count({
+      where: { userId, eventName, createdAt: { gte: new Date(sinceIso) } },
     });
   }
 

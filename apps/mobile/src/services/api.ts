@@ -10,9 +10,14 @@ import {
   MemoryRecord,
   ReadingAnswers,
   ReadingArchetype,
+  RitualId,
+  SubscriptionRecord,
+  SubscriptionTier,
   SupportedLanguage,
+  UsageQuota,
   UserProfile,
   ValleyStats,
+  WeeklyRecap,
 } from '@kac/shared';
 
 /** What the valley loads when it opens. */
@@ -32,12 +37,6 @@ export interface VoiceStatus {
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
 
-/**
- * Where the API lives. A configured non-local URL always wins. Otherwise, on a
- * phone or emulator "localhost" is the device itself, so in development we use
- * the computer that serves the JavaScript bundle (Metro), on the API's port.
- * When that host is itself localhost (USB or emulator), `adb reverse` forwards it.
- */
 function resolveBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
   if (Platform.OS === 'web') return configured ?? '';
@@ -96,6 +95,8 @@ async function request<T>(
 export const api = {
   register(payload: {
     displayName: string;
+    email?: string;
+    password?: string;
     preferredLanguage: SupportedLanguage;
     isAdultVerified: true;
     aiDisclosureAccepted: true;
@@ -104,6 +105,21 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  login(email: string, password: string) {
+    return request<{ token: string; user: UserProfile }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+  },
+
+  claimAccount(token: string, email: string, password: string) {
+    return request<{ user: UserProfile }>(
+      '/api/auth/claim-account',
+      { method: 'POST', body: JSON.stringify({ email, password }) },
+      token,
+    );
   },
 
   me(token: string) {
@@ -121,6 +137,9 @@ export const api = {
         | 'onboardingCompleted'
         | 'voiceId'
         | 'checkinHour'
+        | 'accessoryId'
+        | 'spiritColor'
+        | 'placedProps'
       >
     > & { companionName?: string | null },
   ) {
@@ -171,6 +190,7 @@ export const api = {
       assistantMessage: ChatMessage;
       createdMemories: MemoryRecord[];
       providerUsed: string;
+      quota?: UsageQuota;
     }>(
       `/api/conversations/${conversationId}/messages`,
       { method: 'POST', body: JSON.stringify({ content, language, ...(image ? { image } : {}) }) },
@@ -224,6 +244,26 @@ export const api = {
     );
   },
 
+  async weeklyRecap(token: string, language: SupportedLanguage): Promise<WeeklyRecap> {
+    const res = await request<{ recap: WeeklyRecap }>(
+      `/api/companion/weekly?language=${language}`,
+      {},
+      token,
+    );
+    return res.recap;
+  },
+
+  completeRitual(
+    token: string,
+    payload: { ritual: RitualId; note?: string; language?: SupportedLanguage },
+  ) {
+    return request<{ ok: boolean; memory?: MemoryRecord }>(
+      '/api/companion/ritual',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token,
+    );
+  },
+
   listJournal(token: string) {
     return request<{ entries: JournalEntry[] }>('/api/companion/journal', {}, token);
   },
@@ -232,6 +272,22 @@ export const api = {
     return request<{ entry: JournalEntry }>(
       '/api/companion/journal',
       { method: 'POST', body: JSON.stringify({ conversationId, language }) },
+      token,
+    );
+  },
+
+  getSubscription(token: string) {
+    return request<{ subscription: SubscriptionRecord; quota: UsageQuota }>(
+      '/api/subscriptions/me',
+      {},
+      token,
+    );
+  },
+
+  selectSubscription(token: string, tier: SubscriptionTier) {
+    return request<{ subscription: SubscriptionRecord; quota: UsageQuota }>(
+      '/api/subscriptions/select',
+      { method: 'POST', body: JSON.stringify({ tier }) },
       token,
     );
   },

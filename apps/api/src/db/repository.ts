@@ -29,6 +29,9 @@ export type UserPatch = Partial<
     | 'readingArchetype'
     | 'onboardingCompleted'
     | 'voiceId'
+    | 'accessoryId'
+    | 'spiritColor'
+    | 'placedProps'
     | 'checkinHour'
   >
 > & {
@@ -50,8 +53,10 @@ export type MemoryPatch = Partial<{
 export interface Repository {
   readonly kind: 'postgres' | 'memory';
 
-  createUser(user: UserProfile): Promise<UserProfile>;
+  createUser(user: UserProfile, passwordHash?: string): Promise<UserProfile>;
   getUser(id: string): Promise<UserProfile | null>;
+  getUserByEmail(email: string): Promise<{ user: UserProfile; passwordHash?: string } | null>;
+  setUserCredentials(userId: string, email: string, passwordHash: string): Promise<UserProfile | null>;
   updateUser(id: string, patch: UserPatch): Promise<UserProfile | null>;
   listUsers(limit: number): Promise<UserProfile[]>;
 
@@ -65,6 +70,7 @@ export interface Repository {
   appendMessages(conversationId: string, messages: ChatMessage[], updatedAt: string): Promise<void>;
   /** Oldest first; when `limit` is given, only the last `limit` messages. */
   listMessages(conversationId: string, limit?: number): Promise<ChatMessage[]>;
+  countUserMessagesSince(userId: string, sinceIso: string): Promise<number>;
 
   /** Newest first. */
   listMemories(userId: string, characterId?: string): Promise<MemoryRecord[]>;
@@ -87,12 +93,14 @@ export interface Repository {
   saveDailyMoment(userId: string, moment: DailyMoment): Promise<DailyMoment>;
   /** Number of distinct days with a daily moment, i.e. days the valley was opened. */
   countDailyMoments(userId: string): Promise<number>;
+  listDailyMomentsSince(userId: string, sinceDay: string): Promise<DailyMoment[]>;
 
   createReport(report: SafetyReport): Promise<void>;
   listReports(limit: number): Promise<SafetyReport[]>;
   updateReportStatus(id: string, status: SafetyReport['status']): Promise<SafetyReport | null>;
 
   logEvent(event: Omit<AnalyticsItem, 'id' | 'createdAt'>): Promise<void>;
+  countEventsSince(userId: string, eventName: string, sinceIso: string): Promise<number>;
   recentEvents(limit: number): Promise<AnalyticsItem[]>;
 
   summary(): Promise<AnalyticsSummary>;
