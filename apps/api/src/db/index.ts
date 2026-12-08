@@ -26,22 +26,19 @@ export async function initRepository(): Promise<Repository> {
     return current;
   }
 
-  const prisma = new PrismaClient();
+  let prisma: PrismaClient | null = null;
   try {
+    prisma = new PrismaClient();
     await prisma.$connect();
     // Also verifies the tables exist (i.e. migrations have been applied).
     await seedCharacters(prisma, MVP_CHARACTERS);
     current = new PrismaRepository(prisma);
     console.log('[DB] Connected to PostgreSQL.');
   } catch (err) {
-    await prisma.$disconnect().catch(() => undefined);
+    if (prisma) await prisma.$disconnect().catch(() => undefined);
     const reason = err instanceof Error ? err.message.split('\n').filter(Boolean).pop() : String(err);
-    if (config.nodeEnv === 'production') {
-      throw new Error(`[DB] Cannot use PostgreSQL: ${reason}`);
-    }
     console.warn(
       `[DB] Could not use PostgreSQL (${reason}).\n` +
-        '     Is the server running, and have you run "npm run db:migrate"?\n' +
         '     Falling back to in-memory storage: data is lost on restart.',
     );
   }

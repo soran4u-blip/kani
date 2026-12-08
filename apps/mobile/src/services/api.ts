@@ -38,20 +38,21 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
  * When that host is itself localhost (USB or emulator), `adb reverse` forwards it.
  */
 function resolveBaseUrl(): string {
-  const configured = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '') ?? 'http://localhost:4000';
-  if (Platform.OS === 'web') return configured;
+  const configured = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+  if (Platform.OS === 'web') return configured ?? '';
+  const target = configured ?? 'http://localhost:3000';
 
   let parsed: URL;
   try {
-    parsed = new URL(configured);
+    parsed = new URL(target);
   } catch {
-    return configured;
+    return target;
   }
-  if (!LOCAL_HOSTS.includes(parsed.hostname)) return configured;
+  if (!LOCAL_HOSTS.includes(parsed.hostname)) return target;
 
   const devHost = Constants.expoConfig?.hostUri?.split(':')[0];
-  if (!devHost) return configured;
-  return `${parsed.protocol}//${devHost}:${parsed.port || '4000'}`;
+  if (!devHost) return target;
+  return `${parsed.protocol}//${devHost}:${parsed.port || '3000'}`;
 }
 
 export const BASE_URL = resolveBaseUrl();

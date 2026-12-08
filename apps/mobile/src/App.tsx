@@ -1,5 +1,5 @@
-import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, Platform, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AppProvider, useApp } from './context/AppContext';
@@ -9,7 +9,6 @@ import { MatchScreen } from './screens/MatchScreen';
 import { PaywallScreen } from './screens/PaywallScreen';
 import { CheckinScreen } from './screens/CheckinScreen';
 import { WorldScreen } from './screens/WorldScreen';
-import { ChatScreen } from './screens/ChatScreen';
 import { MemoryNotebookScreen } from './screens/MemoryNotebookScreen';
 import { NameScreen } from './screens/NameScreen';
 import { VoiceScreen } from './screens/VoiceScreen';
@@ -43,9 +42,8 @@ function ScreenRouter() {
     case 'checkin':
       return <CheckinScreen />;
     case 'world':
-      return <WorldScreen />;
     case 'chat':
-      return <ChatScreen />;
+      return <WorldScreen />;
     case 'notebook':
       return <MemoryNotebookScreen />;
     case 'journal':
@@ -54,6 +52,25 @@ function ScreenRouter() {
 }
 
 export default function App() {
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    if (!document.getElementById('kac-google-fonts')) {
+      const link = document.createElement('link');
+      link.id = 'kac-google-fonts';
+      link.rel = 'stylesheet';
+      link.href =
+        'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Vazirmatn:wght@400;500;600;700;800&display=swap';
+      document.head.appendChild(link);
+    }
+    if (!document.getElementById('kac-font-style')) {
+      const style = document.createElement('style');
+      style.id = 'kac-font-style';
+      style.textContent =
+        "body, input, textarea, button, div, span { font-family: 'Plus Jakarta Sans', 'Vazirmatn', system-ui, -apple-system, sans-serif; }";
+      document.head.appendChild(style);
+    }
+  }, []);
+
   return (
     <SafeAreaProvider>
       <AppProvider>

@@ -1,8 +1,9 @@
 import React, { Component, ReactNode, useMemo, useRef } from 'react';
-import { PanResponder, StyleSheet, View } from 'react-native';
-import type { DecorationId, Season, TimeOfDay, ValleyObject } from '@kac/shared';
+import { PanResponder, Platform, StyleSheet, View } from 'react-native';
+import * as THREE from 'three';
+import type { DecorationId, Season, SpiritAccessoryId, TimeOfDay, ValleyObject } from '@kac/shared';
 import { Canvas } from './r3f';
-import { ValleyScene } from './ValleyScene';
+import { ValleyScene, ValleyViewMode } from './ValleyScene';
 import type { SpiritMood } from './palette';
 
 interface ValleyProps {
@@ -10,6 +11,9 @@ interface ValleyProps {
   time: TimeOfDay;
   newroz: boolean;
   mood: SpiritMood;
+  accessory?: SpiritAccessoryId;
+  mode?: ValleyViewMode;
+  focusTarget?: [number, number, number] | null;
   objects: ValleyObject[];
   decorations?: DecorationId[];
   onSpiritPress?: () => void;
@@ -20,7 +24,10 @@ interface ValleyProps {
 }
 
 /** Catches a failed GL context or scene error and shows the 2D fallback. */
-export class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+export class SceneBoundary extends Component<
+  { fallback: ReactNode; children: ReactNode },
+  { failed: boolean }
+> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
@@ -33,39 +40,88 @@ export class SceneBoundary extends Component<{ fallback: ReactNode; children: Re
   }
 }
 
-/** How far one pixel of horizontal drag turns the valley. */
 const RADIANS_PER_PX = 0.008;
-const MAX_TURN = Math.PI / 2.5;
+const PITCH_PER_PX = 0.004;
+const MAX_TURN = Math.PI / 2.2;
 
-/** The companion's 3D valley. Drag sideways to turn it; tap the spirit or an object. */
+function detectSoftwareGl(): boolean {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return false;
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const rendererStr = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(rendererStr);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The companion's 3D valley. Drag sideways to turn, drag vertically to tilt,
+ * scroll to zoom, and tap the spirit, memory objects, or decorations.
+ */
 export function Valley({ fallback, ...scene }: ValleyProps) {
   const rotation = useRef(0);
-  const dragStart = useRef(0);
+  const pitch = useRef(0);
+  const zoom = useRef(1);
+  const dragStartRot = useRef(0);
+  const dragStartPitch = useRef(0);
+  const isSoftGl = useMemo(() => detectSoftwareGl(), []);
 
   const pan = useMemo(
     () =>
       PanResponder.create({
-        // Let taps through to the 3D scene; only claim clear sideways drags.
-        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
+        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6,
         onPanResponderGrant: () => {
-          dragStart.current = rotation.current;
+          dragStartRot.current = rotation.current;
+          dragStartPitch.current = pitch.current;
         },
         onPanResponderMove: (_e, g) => {
-          const next = dragStart.current + g.dx * RADIANS_PER_PX;
-          rotation.current = Math.max(-MAX_TURN, Math.min(MAX_TURN, next));
+          const nextRot = dragStartRot.current + g.dx * RADIANS_PER_PX;
+          rotation.current = Math.max(-MAX_TURN, Math.min(MAX_TURN, nextRot));
+          const nextPitch = dragStartPitch.current + g.dy * PITCH_PER_PX;
+          pitch.current = Math.max(-0.32, Math.min(0.42, nextPitch));
         },
       }),
     [],
   );
 
+  const webWheelProps =
+    Platform.OS === 'web'
+      ? {
+          onWheel: (e: { deltaY: number }) => {
+            zoom.current = Math.max(0.72, Math.min(1.4, zoom.current + e.deltaY * 0.0008));
+          },
+        }
+      : {};
+
   return (
-    <View style={styles.frame} {...pan.panHandlers}>
+    <View style={styles.frame} {...pan.panHandlers} {...(webWheelProps as Record<string, unknown>)}>
       <SceneBoundary fallback={fallback}>
         <Canvas
           style={styles.canvas}
+          shadows={!isSoftGl}
           camera={{ position: [0, 4, 10], fov: 42 }}
+          onCreated={({ gl }) => {
+            if (Platform.OS === 'web') {
+              const targetDpr = isSoftGl
+                ? 1
+                : Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
+              gl.setPixelRatio(targetDpr);
+            }
+            gl.outputColorSpace = THREE.SRGBColorSpace;
+            gl.toneMapping = THREE.ACESFilmicToneMapping;
+            gl.toneMappingExposure = 1.08;
+            if (!isSoftGl) {
+              gl.shadowMap.enabled = true;
+              gl.shadowMap.type = THREE.PCFSoftShadowMap;
+            }
+          }}
         >
-          <ValleyScene {...scene} rotation={rotation} />
+          <ValleyScene {...scene} rotation={rotation} pitch={pitch} zoom={zoom} />
         </Canvas>
       </SceneBoundary>
     </View>

@@ -5,19 +5,28 @@ dotenv.config();
 
 export type AIProvider = 'openai' | 'anthropic' | 'gemini' | 'openai-compatible' | 'mock';
 
+const envGeminiKey =
+  process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
+    ? process.env.GEMINI_API_KEY
+    : '';
+const aiProvider = (process.env.AI_PROVIDER || (envGeminiKey ? 'gemini' : 'mock')) as AIProvider;
+const aiApiKey = process.env.AI_API_KEY || (aiProvider === 'gemini' ? envGeminiKey : '');
+const aiModel =
+  process.env.AI_MODEL || (aiProvider === 'gemini' ? 'gemini-2.5-flash' : 'gpt-4o-mini');
+
 export const config = {
-  port: Number(process.env.PORT ?? 4000),
+  port: Number(process.env.PORT ?? 3000),
   nodeEnv: process.env.NODE_ENV ?? 'development',
   jwtSecret: process.env.JWT_SECRET ?? 'dev-kurdish-companion-secret',
   adminApiKey: process.env.ADMIN_API_KEY ?? 'dev-admin-key',
   databaseUrl: process.env.DATABASE_URL ?? '',
   ai: {
-    provider: (process.env.AI_PROVIDER ?? 'mock') as AIProvider,
-    apiKey: process.env.AI_API_KEY ?? '',
-    model: process.env.AI_MODEL ?? 'gpt-4o-mini',
+    provider: aiProvider,
+    apiKey: aiApiKey,
+    model: aiModel,
     baseUrl: process.env.AI_BASE_URL ?? '',
     /** Model used to pick out memories; defaults to AI_MODEL. A small, cheap model is enough. */
-    memoryModel: process.env.AI_MEMORY_MODEL || process.env.AI_MODEL || 'gpt-4o-mini',
+    memoryModel: process.env.AI_MEMORY_MODEL || aiModel,
   },
   voice: {
     /**

@@ -7,11 +7,17 @@
     "apps/*"
   ],
   "scripts": {
+    "predev": "node -e \"const fs=require('fs'),cp=require('child_process');if(!fs.existsSync('packages/shared/dist/index.js')||!fs.existsSync('apps/mobile/dist/index.html')){cp.execSync('npm run build',{stdio:'inherit'})}\"",
+    "dev": "npm run dev --workspace=apps/api",
+    "build": "npm run build:shared && npm run build:api && npm run build:web",
+    "start": "node apps/api/dist/index.js",
+    "lint": "npm run typecheck",
     "dev:api": "npm run dev --workspace=apps/api",
     "dev:admin": "npm run dev --workspace=apps/admin",
     "dev:mobile": "npm run start --workspace=apps/mobile",
     "build:shared": "npm run build --workspace=packages/shared",
     "build:api": "npm run build --workspace=apps/api",
+    "build:web": "npm run build:web --workspace=apps/mobile",
     "build:admin": "npm run build --workspace=apps/admin",
     "typecheck": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=apps/api && npm run typecheck --workspace=apps/mobile && npm run typecheck --workspace=apps/admin",
     "db:generate": "npm run db:generate --workspace=apps/api",

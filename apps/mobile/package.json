@@ -8,6 +8,7 @@
     "android": "node scripts/android.mjs",
     "ios": "expo run:ios",
     "web": "expo start --web",
+    "build:web": "expo export --platform web",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

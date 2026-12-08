@@ -1,21 +1,32 @@
 import React, { MutableRefObject, useEffect, useMemo, useRef } from 'react';
-import type { Group, PointLight } from 'three';
-import type { DecorationId, Season, TimeOfDay, ValleyObject } from '@kac/shared';
+import * as THREE from 'three';
+import type { Group, Mesh, PointLight } from 'three';
+import type { DecorationId, Season, SpiritAccessoryId, TimeOfDay, ValleyObject } from '@kac/shared';
 import { useFrame, useThree } from './r3f';
 import { MountainSpirit } from './MountainSpirit';
 import { Decorations } from './Decorations';
 import { paletteFor, SpiritMood, ValleyPalette } from './palette';
+
+export type ValleyViewMode = 'world' | 'chat' | 'talk';
 
 export interface ValleySceneProps {
   season: Season;
   time: TimeOfDay;
   newroz: boolean;
   mood: SpiritMood;
+  accessory?: SpiritAccessoryId;
+  mode?: ValleyViewMode;
   objects: ValleyObject[];
   /** Earned decorations to place in the valley. */
   decorations?: DecorationId[];
   /** Target rotation of the valley around its centre, in radians (set by dragging). */
   rotation: MutableRefObject<number>;
+  /** Target vertical tilt offset, in radians. */
+  pitch?: MutableRefObject<number>;
+  /** Target zoom multiplier (0.7..1.45, default 1). */
+  zoom?: MutableRefObject<number>;
+  /** Optional world coordinates to glance toward when inspecting a memory object. */
+  focusTarget?: [number, number, number] | null;
   onSpiritPress?: () => void;
   onObjectPress?: (memoryId: string) => void;
   onDecorationPress?: (id: DecorationId) => void;
@@ -30,60 +41,123 @@ const pressHandler = (fn?: () => void): Press | undefined =>
       }
     : undefined;
 
-/** Sun or moon position for the time of day. */
 const SUN: Record<TimeOfDay, [number, number, number]> = {
-  dawn: [6, 2.5, 2],
-  day: [2, 9, 4],
-  dusk: [-6, 2.5, 2],
-  night: [-3, 6, 3],
+  dawn: [7, 3.2, 3],
+  day: [3, 10, 5],
+  dusk: [-7, 3.0, 3],
+  night: [-3.5, 7, 4],
 };
 
-const MOUNTAINS: Array<{ x: number; z: number; r: number; h: number }> = [
-  { x: -4.2, z: -4.0, r: 2.0, h: 3.4 },
-  { x: -1.8, z: -4.8, r: 2.4, h: 4.4 },
-  { x: 1.0, z: -4.5, r: 2.2, h: 3.8 },
-  { x: 3.6, z: -4.2, r: 2.1, h: 3.2 },
-  { x: 5.4, z: -3.0, r: 1.6, h: 2.4 },
-  { x: -5.6, z: -2.6, r: 1.5, h: 2.2 },
+const MOUNTAINS_NEAR: Array<{ x: number; z: number; r: number; h: number }> = [
+  { x: -4.6, z: -4.2, r: 2.1, h: 3.3 },
+  { x: -1.9, z: -5.1, r: 2.5, h: 4.5 },
+  { x: 1.1, z: -4.8, r: 2.3, h: 3.9 },
+  { x: 3.8, z: -4.3, r: 2.2, h: 3.3 },
+  { x: 5.8, z: -3.2, r: 1.8, h: 2.5 },
+  { x: -5.9, z: -2.8, r: 1.7, h: 2.4 },
+];
+
+const MOUNTAINS_FAR: Array<{ x: number; z: number; r: number; h: number }> = [
+  { x: -7.5, z: -7.8, r: 3.5, h: 5.4 },
+  { x: -3.4, z: -8.6, r: 4.0, h: 6.2 },
+  { x: 1.5, z: -8.5, r: 3.8, h: 5.8 },
+  { x: 6.2, z: -7.9, r: 3.4, h: 5.0 },
 ];
 
 const BACK_TREES: Array<[number, number, number]> = [
   [-4.4, -1.6, 0.9],
   [-3.6, -2.9, 1.1],
   [4.3, -1.4, 1.0],
-  [3.7, -2.9, 0.8],
-  [-0.9, -2.9, 0.9],
+  [3.7, -2.9, 0.85],
+  [-0.9, -3.1, 0.92],
+  [-5.1, -0.3, 0.8],
+  [5.0, -0.2, 0.82],
 ];
 
-/** Half the valley width the camera keeps in view, in scene units. */
-const VIEW_HALF_WIDTH = 2.7;
+const RIVER_ROCKS: Array<[number, number, number]> = [
+  [-3.8, -0.68, 0.85],
+  [-2.1, -1.32, 0.7],
+  [-1.0, -0.64, 0.9],
+  [1.1, -1.34, 0.8],
+  [2.5, -0.68, 0.75],
+  [4.1, -1.28, 0.95],
+];
+
+const VIEW_HALF_WIDTH = 2.65;
 const FOV = 42;
 
-/**
- * Backs the camera off on narrow (portrait) screens so the whole valley fits,
- * and keeps it close on wide ones so the spirit stays large.
- */
-function CameraRig() {
+// Pre-allocated math helpers (zero GC inside useFrame)
+const _camGoal = new THREE.Vector3();
+const _lookGoal = new THREE.Vector3();
+const _lookCurrent = new THREE.Vector3(0, 0.75, 1.1);
+const _lookInitialized = { value: false };
+
+function CameraRig({
+  mode,
+  pitch,
+  zoom,
+  focusTarget,
+}: {
+  mode: ValleyViewMode;
+  pitch?: MutableRefObject<number>;
+  zoom?: MutableRefObject<number>;
+  focusTarget?: [number, number, number] | null;
+}) {
   const camera = useThree((s) => s.camera);
   const aspect = useThree((s) => s.size.width / Math.max(1, s.size.height));
+
   useEffect(() => {
-    const halfTan = Math.tan(((FOV / 2) * Math.PI) / 180);
-    const distance = Math.min(14, Math.max(6.5, VIEW_HALF_WIDTH / (halfTan * aspect)));
-    camera.position.set(0, distance * 0.3, distance + 1.2);
     if ('fov' in camera) {
       camera.fov = FOV;
       camera.updateProjectionMatrix();
     }
-    camera.lookAt(0, 0.75, 1.1);
+    if (!_lookInitialized.value) {
+      const halfTan = Math.tan(((FOV / 2) * Math.PI) / 180);
+      const baseDist = Math.min(13.5, Math.max(6.4, VIEW_HALF_WIDTH / (halfTan * aspect)));
+      camera.position.set(0, baseDist * 0.3, baseDist + 1.1);
+      _lookCurrent.set(0, 0.75, 1.1);
+      camera.lookAt(_lookCurrent);
+      _lookInitialized.value = true;
+    }
   }, [camera, aspect]);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const k = 1 - Math.exp(-5.5 * dt);
+    const halfTan = Math.tan(((FOV / 2) * Math.PI) / 180);
+    const baseDist = Math.min(13.5, Math.max(6.4, VIEW_HALF_WIDTH / (halfTan * aspect)));
+    const zMul = zoom ? THREE.MathUtils.clamp(zoom.current, 0.72, 1.4) : 1;
+    const pitchOff = pitch ? THREE.MathUtils.clamp(pitch.current, -0.35, 0.45) : 0;
+
+    if (mode === 'talk') {
+      _camGoal.set(0, 1.38, 3.65);
+      _lookGoal.set(0, 0.72, 1.2);
+    } else if (mode === 'chat') {
+      // Frame Hawrê in the upper portion of the viewport above the chat sheet
+      const chatDist = Math.min(6.4, Math.max(4.6, baseDist * 0.62));
+      _camGoal.set(0, 1.75 + pitchOff * 1.1, chatDist + 0.55);
+      _lookGoal.set(0, 0.12, 1.2);
+    } else if (focusTarget) {
+      _camGoal.set(focusTarget[0] * 0.55, 2.2 + pitchOff * 1.4, focusTarget[2] + 4.3);
+      _lookGoal.set(focusTarget[0], focusTarget[1] + 0.35, focusTarget[2]);
+    } else {
+      const d = baseDist * zMul;
+      _camGoal.set(0, d * (0.31 + pitchOff * 0.45), d + 1.1);
+      _lookGoal.set(0, 0.68, 1.05);
+    }
+
+    camera.position.lerp(_camGoal, k);
+    _lookCurrent.lerp(_lookGoal, k);
+    camera.lookAt(_lookCurrent);
+  });
+
   return null;
 }
 
-/** Deterministic star positions on the upper half of a dome. */
 function starPositions(count: number): Float32Array {
   const out = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    const a = (i * 2.399963) % (Math.PI * 2); // golden angle
+    const a = (i * 2.399963) % (Math.PI * 2);
     const h = 0.25 + ((i * 0.618034) % 1) * 0.7;
     const r = 26;
     out[i * 3] = Math.cos(a) * r * Math.sqrt(1 - h * h);
@@ -93,19 +167,95 @@ function starPositions(count: number): Float32Array {
   return out;
 }
 
+function AmbientParticles({ season, fireflies }: { season: Season; fireflies: boolean }) {
+  const count = fireflies ? 34 : season === 'spring' || season === 'autumn' || season === 'winter' ? 28 : 0;
+  const pointsRef = useRef<THREE.Points>(null);
+
+  const { initial, seeds } = useMemo(() => {
+    const pos = new Float32Array(Math.max(1, count) * 3);
+    const s = new Float32Array(Math.max(1, count) * 3);
+    for (let i = 0; i < count; i++) {
+      const a = (i * 2.399963) % (Math.PI * 2);
+      const rad = 1.1 + ((i * 0.618034) % 1) * 3.8;
+      pos[i * 3] = Math.cos(a) * rad;
+      pos[i * 3 + 1] = 0.4 + ((i * 0.3819) % 1) * 2.4;
+      pos[i * 3 + 2] = Math.sin(a) * rad * 0.75;
+      s[i * 3] = a;
+      s[i * 3 + 1] = pos[i * 3 + 1];
+      s[i * 3 + 2] = 0.5 + (i % 5) * 0.15;
+    }
+    return { initial: pos, seeds: s };
+  }, [count]);
+
+  useFrame(({ clock }) => {
+    if (!pointsRef.current || count === 0) return;
+    const attr = pointsRef.current.geometry.attributes.position as THREE.BufferAttribute;
+    const arr = attr.array as Float32Array;
+    const t = clock.getElapsedTime();
+    for (let i = 0; i < count; i++) {
+      const phase = seeds[i * 3];
+      const baseY = seeds[i * 3 + 1];
+      const speed = seeds[i * 3 + 2];
+      if (fireflies) {
+        arr[i * 3] += Math.sin(t * speed + phase) * 0.0025;
+        arr[i * 3 + 1] = baseY + Math.sin(t * 1.4 * speed + phase) * 0.22;
+        arr[i * 3 + 2] += Math.cos(t * 0.9 * speed + phase) * 0.002;
+      } else {
+        // Falling blossoms / autumn leaves / snow
+        const fall = ((baseY - t * 0.28 * speed) % 2.8 + 2.8) % 2.8 + 0.1;
+        arr[i * 3 + 1] = fall;
+        arr[i * 3] += Math.sin(t * 1.2 + phase) * 0.003;
+      }
+    }
+    attr.needsUpdate = true;
+  });
+
+  if (count === 0) return null;
+  const color = fireflies
+    ? '#FFE488'
+    : season === 'spring'
+      ? '#F7C2D2'
+      : season === 'autumn'
+        ? '#E6923A'
+        : '#F4F8FB';
+
+  return (
+    <points ref={pointsRef}>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[initial, 3]} />
+      </bufferGeometry>
+      <pointsMaterial color={color} size={fireflies ? 0.085 : 0.07} transparent opacity={0.85} sizeAttenuation />
+    </points>
+  );
+}
+
 function Mountains({ p }: { p: ValleyPalette }) {
   return (
     <group>
-      {MOUNTAINS.map((m, i) => (
-        <group key={i} position={[m.x, 0, m.z]}>
+      {MOUNTAINS_FAR.map((m, i) => (
+        <group key={`far-${i}`} position={[m.x, -0.1, m.z]}>
           <mesh position={[0, m.h / 2, 0]}>
+            <coneGeometry args={[m.r, m.h, 7]} />
+            <meshStandardMaterial color={p.mountainFar} flatShading roughness={1} />
+          </mesh>
+          {p.snowCaps && (
+            <mesh position={[0, m.h * 0.84, 0]}>
+              <coneGeometry args={[m.r * 0.34, m.h * 0.34, 7]} />
+              <meshStandardMaterial color="#EFF4F6" flatShading roughness={0.9} />
+            </mesh>
+          )}
+        </group>
+      ))}
+      {MOUNTAINS_NEAR.map((m, i) => (
+        <group key={`near-${i}`} position={[m.x, 0, m.z]}>
+          <mesh position={[0, m.h / 2, 0]} receiveShadow>
             <coneGeometry args={[m.r, m.h, 6]} />
-            <meshStandardMaterial color={p.mountain} flatShading roughness={1} />
+            <meshStandardMaterial color={p.mountain} flatShading roughness={0.98} />
           </mesh>
           {p.snowCaps && (
             <mesh position={[0, m.h * 0.84, 0]}>
               <coneGeometry args={[m.r * 0.33, m.h * 0.33, 6]} />
-              <meshStandardMaterial color="#F7F9FA" flatShading />
+              <meshStandardMaterial color="#F7F9FA" flatShading roughness={0.85} />
             </mesh>
           )}
         </group>
@@ -115,115 +265,268 @@ function Mountains({ p }: { p: ValleyPalette }) {
 }
 
 function House({ p, position }: { p: ValleyPalette; position: [number, number, number] }) {
-  const glow = p.lightsOn ? 1.2 : 0;
+  const glow = p.lightsOn ? 1.45 : 0.05;
   return (
     <group position={position}>
-      {/* Mud-brick walls and the flat roof of a mountain village house */}
-      <mesh position={[0, 0.5, 0]}>
-        <boxGeometry args={[1.5, 1, 1.2]} />
-        <meshStandardMaterial color="#E4D2B0" flatShading />
+      {/* Stone foundation plinth */}
+      <mesh position={[0, 0.06, 0]} receiveShadow>
+        <boxGeometry args={[1.68, 0.12, 1.38]} />
+        <meshStandardMaterial color="#9C9588" flatShading roughness={0.95} />
       </mesh>
-      <mesh position={[0, 1.04, 0]}>
-        <boxGeometry args={[1.66, 0.1, 1.36]} />
-        <meshStandardMaterial color="#9C7A52" flatShading />
+      {/* Mud-brick walls */}
+      <mesh position={[0, 0.56, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.5, 0.94, 1.2]} />
+        <meshStandardMaterial color="#E2CFA9" flatShading roughness={0.9} />
       </mesh>
-      <mesh position={[0.35, 0.32, 0.61]}>
-        <boxGeometry args={[0.3, 0.62, 0.02]} />
-        <meshStandardMaterial color="#6B4A2E" />
+      {/* Exposed cedar roof beams (kârîte) */}
+      {[-0.5, -0.17, 0.17, 0.5].map((x) => (
+        <mesh key={x} position={[x, 1.0, 0]} castShadow>
+          <cylinderGeometry args={[0.03, 0.03, 1.42, 6]} />
+          <meshStandardMaterial color="#6D4B2F" roughness={0.85} />
+        </mesh>
+      ))}
+      {/* Flat earthen roof */}
+      <mesh position={[0, 1.07, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.68, 0.1, 1.38]} />
+        <meshStandardMaterial color="#9C7A52" flatShading roughness={0.92} />
       </mesh>
-      <mesh position={[-0.35, 0.6, 0.61]}>
-        <boxGeometry args={[0.3, 0.26, 0.02]} />
-        <meshStandardMaterial color="#F6D27A" emissive="#F6B24A" emissiveIntensity={glow} />
+      {/* Carved timber door + arch lintel */}
+      <mesh position={[0.35, 0.39, 0.61]} castShadow>
+        <boxGeometry args={[0.32, 0.62, 0.03]} />
+        <meshStandardMaterial color="#68472C" roughness={0.82} />
+      </mesh>
+      <mesh position={[0.35, 0.72, 0.61]}>
+        <boxGeometry args={[0.38, 0.06, 0.05]} />
+        <meshStandardMaterial color="#8A6442" roughness={0.85} />
+      </mesh>
+      {/* Glowing window + sill */}
+      <mesh position={[-0.34, 0.64, 0.61]}>
+        <boxGeometry args={[0.32, 0.28, 0.025]} />
+        <meshStandardMaterial
+          color={p.lightsOn ? '#FFE08A' : '#8BA4B0'}
+          emissive="#F6A83A"
+          emissiveIntensity={glow}
+          roughness={0.3}
+        />
+      </mesh>
+      <mesh position={[-0.34, 0.49, 0.63]}>
+        <boxGeometry args={[0.38, 0.04, 0.06]} />
+        <meshStandardMaterial color="#7C5A3B" roughness={0.85} />
       </mesh>
     </group>
   );
 }
 
 function TeaHouse({ p, position }: { p: ValleyPalette; position: [number, number, number] }) {
-  const glow = p.lightsOn ? 1.4 : 0;
+  const glow = p.lightsOn ? 1.55 : 0.05;
+  const steamRef = useRef<Group>(null);
+  useFrame(({ clock }) => {
+    if (!steamRef.current) return;
+    const t = clock.getElapsedTime();
+    steamRef.current.children.forEach((child, i) => {
+      const cycle = ((t * 0.55 + i * 0.35) % 1);
+      child.position.y = 0.04 + cycle * 0.34;
+      const s = 0.7 + cycle * 0.7;
+      child.scale.set(s, s, s);
+    });
+  });
+
   return (
     <group position={position}>
-      <mesh position={[0, 0.45, 0]}>
-        <boxGeometry args={[1.3, 0.9, 1.0]} />
-        <meshStandardMaterial color="#D9C29A" flatShading />
+      {/* Stone patio */}
+      <mesh position={[0, 0.04, 0.22]} receiveShadow>
+        <boxGeometry args={[1.65, 0.08, 1.75]} />
+        <meshStandardMaterial color="#A39B8D" flatShading roughness={0.95} />
       </mesh>
-      <mesh position={[0, 0.94, 0]}>
-        <boxGeometry args={[1.44, 0.1, 1.14]} />
-        <meshStandardMaterial color="#8A6A45" flatShading />
+      {/* Tea house walls */}
+      <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.32, 0.88, 1.02]} />
+        <meshStandardMaterial color="#D9C29A" flatShading roughness={0.9} />
       </mesh>
-      {/* Striped awning over the tea house door */}
-      <mesh position={[0, 0.78, 0.72]} rotation={[0.45, 0, 0]}>
-        <boxGeometry args={[1.3, 0.04, 0.5]} />
-        <meshStandardMaterial color="#2F6B5A" flatShading />
+      <mesh position={[0, 0.97, 0]} castShadow>
+        <boxGeometry args={[1.46, 0.1, 1.16]} />
+        <meshStandardMaterial color="#8A6A45" flatShading roughness={0.9} />
       </mesh>
-      <mesh position={[0, 0.4, 0.51]}>
-        <boxGeometry args={[0.7, 0.36, 0.02]} />
-        <meshStandardMaterial color="#F6D27A" emissive="#F6B24A" emissiveIntensity={glow} />
+      {/* Veranda awning + wooden posts */}
+      <mesh position={[0, 0.79, 0.78]} rotation={[0.35, 0, 0]} castShadow>
+        <boxGeometry args={[1.36, 0.045, 0.62]} />
+        <meshStandardMaterial color="#2F6B5A" flatShading roughness={0.82} />
       </mesh>
-      {/* Two stools and a low table outside */}
-      {[-0.42, 0.42].map((x) => (
-        <mesh key={x} position={[x, 0.1, 1.15]}>
-          <cylinderGeometry args={[0.1, 0.1, 0.2, 8]} />
-          <meshStandardMaterial color="#6B4A2E" />
+      {[-0.58, 0.58].map((x) => (
+        <mesh key={x} position={[x, 0.39, 0.98]} castShadow>
+          <cylinderGeometry args={[0.028, 0.032, 0.7, 6]} />
+          <meshStandardMaterial color="#6B4A2E" roughness={0.85} />
         </mesh>
       ))}
-      <mesh position={[0, 0.14, 1.15]}>
-        <cylinderGeometry args={[0.18, 0.18, 0.04, 10]} />
-        <meshStandardMaterial color="#B98B57" />
+      {/* Glowing tea house window */}
+      <mesh position={[0, 0.46, 0.52]}>
+        <boxGeometry args={[0.72, 0.36, 0.02]} />
+        <meshStandardMaterial
+          color={p.lightsOn ? '#FFE08A' : '#8BA4B0'}
+          emissive="#F6A83A"
+          emissiveIntensity={glow}
+          roughness={0.3}
+        />
       </mesh>
-      {/* A small tea glass on the table */}
-      <mesh position={[0, 0.21, 1.15]}>
-        <cylinderGeometry args={[0.03, 0.025, 0.08, 8]} />
-        <meshStandardMaterial color="#B5402A" transparent opacity={0.85} />
+      {/* Woven kilim rug on patio */}
+      <mesh position={[0, 0.09, 1.24]} receiveShadow>
+        <boxGeometry args={[1.1, 0.02, 0.55]} />
+        <meshStandardMaterial color="#B54935" roughness={0.9} />
       </mesh>
+      {/* Stools, tea table, teapot & tea glass with rising steam */}
+      {[-0.42, 0.42].map((x) => (
+        <mesh key={x} position={[x, 0.15, 1.24]} castShadow>
+          <cylinderGeometry args={[0.1, 0.1, 0.18, 8]} />
+          <meshStandardMaterial color="#6B4A2E" roughness={0.85} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.19, 1.24]} castShadow>
+        <cylinderGeometry args={[0.19, 0.19, 0.04, 12]} />
+        <meshStandardMaterial color="#B98B57" roughness={0.75} />
+      </mesh>
+      <mesh position={[-0.06, 0.26, 1.24]} castShadow>
+        <sphereGeometry args={[0.05, 10, 8]} />
+        <meshStandardMaterial color="#C89E4A" metalness={0.55} roughness={0.35} />
+      </mesh>
+      <mesh position={[0.06, 0.25, 1.24]}>
+        <cylinderGeometry args={[0.03, 0.022, 0.08, 8]} />
+        <meshStandardMaterial color="#B53826" transparent opacity={0.85} roughness={0.2} />
+      </mesh>
+      <group ref={steamRef} position={[0.06, 0.29, 1.24]}>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i} position={[i % 2 === 0 ? 0.01 : -0.01, 0, 0]}>
+            <sphereGeometry args={[0.022, 6, 6]} />
+            <meshBasicMaterial color="#FFFFFF" transparent opacity={0.38} depthWrite={false} />
+          </mesh>
+        ))}
+      </group>
     </group>
   );
 }
 
-function Stream({ season }: { season: Season }) {
-  const color = season === 'winter' ? '#BFD9E6' : '#5FA8C9';
+function Stream({ p, season }: { p: ValleyPalette; season: Season }) {
+  const glintRef = useRef<Group>(null);
+  useFrame(({ clock }) => {
+    if (!glintRef.current || season === 'winter') return;
+    const t = clock.getElapsedTime();
+    glintRef.current.children.forEach((child, i) => {
+      child.position.x = (((t * 0.45 + i * 1.9) % 10) - 5);
+    });
+  });
+
   return (
     <group>
-      <mesh position={[0, 0.015, -1.0]} rotation={[-Math.PI / 2, 0, 0.06]}>
-        <planeGeometry args={[11, 0.55]} />
-        <meshStandardMaterial color={color} roughness={0.25} metalness={0.1} />
+      {/* Riverbed bank */}
+      <mesh position={[0, 0.008, -1.0]} rotation={[-Math.PI / 2, 0, 0.05]} receiveShadow>
+        <planeGeometry args={[13, 0.72]} />
+        <meshStandardMaterial color="#7C7768" roughness={0.95} />
       </mesh>
-      {/* Wooden bridge */}
-      <mesh position={[0, 0.07, -1.0]}>
-        <boxGeometry args={[0.55, 0.06, 0.8]} />
-        <meshStandardMaterial color="#8A6A45" flatShading />
+      {/* Water surface */}
+      <mesh position={[0, 0.02, -1.0]} rotation={[-Math.PI / 2, 0, 0.05]} receiveShadow>
+        <planeGeometry args={[13, 0.56]} />
+        <meshStandardMaterial color={p.water} roughness={0.18} metalness={0.22} />
       </mesh>
+      {/* Animated water glints */}
+      {season !== 'winter' && (
+        <group ref={glintRef} position={[0, 0.028, -1.0]} rotation={[0, -0.05, 0]}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <mesh key={i} position={[i * 2 - 4, 0, (i % 2 === 0 ? 1 : -1) * 0.1]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[0.35, 0.04]} />
+              <meshBasicMaterial color="#FFFFFF" transparent opacity={0.38} depthWrite={false} />
+            </mesh>
+          ))}
+        </group>
+      )}
+      {/* River rocks */}
+      {RIVER_ROCKS.map(([x, z, s], i) => (
+        <mesh key={i} position={[x, 0.04, z]} scale={[s * 1.1, s * 0.65, s * 0.9]} castShadow>
+          <dodecahedronGeometry args={[0.12, 0]} />
+          <meshStandardMaterial color="#9A9589" flatShading roughness={0.92} />
+        </mesh>
+      ))}
+      {/* Arched wooden bridge with handrails */}
+      <group position={[0, 0.08, -1.0]}>
+        <mesh castShadow receiveShadow>
+          <boxGeometry args={[0.62, 0.06, 0.92]} />
+          <meshStandardMaterial color="#8A6A45" flatShading roughness={0.85} />
+        </mesh>
+        {[-0.28, 0.28].map((x) => (
+          <group key={x} position={[x, 0, 0]}>
+            {[-0.36, 0.36].map((z) => (
+              <mesh key={z} position={[0, 0.15, z]} castShadow>
+                <boxGeometry args={[0.04, 0.26, 0.04]} />
+                <meshStandardMaterial color="#6B4A2E" roughness={0.85} />
+              </mesh>
+            ))}
+            <mesh position={[0, 0.26, 0]} castShadow>
+              <boxGeometry args={[0.035, 0.035, 0.78]} />
+              <meshStandardMaterial color="#7C5939" roughness={0.85} />
+            </mesh>
+          </group>
+        ))}
+      </group>
     </group>
   );
 }
 
-function Tree({ p, x, z, scale, onPress }: { p: ValleyPalette; x: number; z: number; scale: number; onPress?: Press }) {
+function Tree({
+  p,
+  x,
+  z,
+  scale,
+  sprout,
+  onPress,
+}: {
+  p: ValleyPalette;
+  x: number;
+  z: number;
+  scale: number;
+  sprout?: boolean;
+  onPress?: Press;
+}) {
+  const groupRef = useRef<Group>(null);
+  const currentScale = useRef(sprout ? 0.08 : scale);
+
+  useFrame(({ clock }, delta) => {
+    if (!groupRef.current) return;
+    const t = clock.getElapsedTime();
+    currentScale.current += (scale - currentScale.current) * Math.min(1, delta * 5);
+    groupRef.current.scale.setScalar(currentScale.current);
+    groupRef.current.rotation.z = Math.sin(t * 1.1 + x * 1.7) * 0.03;
+  });
+
   return (
-    <group position={[x, 0, z]} scale={scale} onClick={onPress}>
-      <mesh position={[0, 0.25, 0]}>
-        <cylinderGeometry args={[0.06, 0.09, 0.5, 6]} />
-        <meshStandardMaterial color="#6B4A2E" flatShading />
+    <group ref={groupRef} position={[x, 0, z]} scale={sprout ? 0.08 : scale} onClick={onPress}>
+      {/* Trunk + root flare */}
+      <mesh position={[0, 0.24, 0]} castShadow>
+        <cylinderGeometry args={[0.055, 0.095, 0.48, 7]} />
+        <meshStandardMaterial color="#6B4A2E" flatShading roughness={0.9} />
       </mesh>
-      <mesh position={[0, 0.85, 0]}>
-        <coneGeometry args={[0.42, 0.95, 7]} />
-        <meshStandardMaterial color={p.foliage} flatShading />
+      {/* Layered canopy */}
+      <mesh position={[0, 0.64, 0]} castShadow>
+        <coneGeometry args={[0.42, 0.62, 7]} />
+        <meshStandardMaterial color={p.foliage} flatShading roughness={0.85} />
+      </mesh>
+      <mesh position={[0, 0.96, 0]} castShadow>
+        <coneGeometry args={[0.31, 0.56, 7]} />
+        <meshStandardMaterial color={p.foliageSecondary} flatShading roughness={0.85} />
       </mesh>
       {p.blossoms &&
         [
-          [0.2, 0.8, 0.22],
-          [-0.22, 0.68, 0.15],
-          [0.05, 1.05, -0.2],
-          [-0.12, 0.95, 0.25],
+          [0.2, 0.75, 0.22],
+          [-0.22, 0.65, 0.15],
+          [0.05, 1.05, -0.16],
+          [-0.12, 0.92, 0.2],
         ].map(([bx, by, bz], i) => (
           <mesh key={i} position={[bx, by, bz]}>
-            <sphereGeometry args={[0.06, 6, 6]} />
-            <meshStandardMaterial color="#F6B9C9" />
+            <sphereGeometry args={[0.058, 6, 6]} />
+            <meshStandardMaterial color="#F6B9C9" roughness={0.7} />
           </mesh>
         ))}
       {p.snowCaps && !p.blossoms && (
-        <mesh position={[0, 1.2, 0]}>
-          <coneGeometry args={[0.18, 0.3, 7]} />
-          <meshStandardMaterial color="#F7F9FA" flatShading />
+        <mesh position={[0, 1.12, 0]}>
+          <coneGeometry args={[0.17, 0.28, 7]} />
+          <meshStandardMaterial color="#F7F9FA" flatShading roughness={0.85} />
         </mesh>
       )}
     </group>
@@ -231,11 +534,26 @@ function Tree({ p, x, z, scale, onPress }: { p: ValleyPalette; x: number; z: num
 }
 
 function Stone({ x, z, scale, onPress }: { x: number; z: number; scale: number; onPress?: Press }) {
+  const ref = useRef<Group>(null);
+  const cur = useRef(0.1);
+  useFrame((_, delta) => {
+    if (!ref.current) return;
+    cur.current += (scale - cur.current) * Math.min(1, delta * 5);
+    ref.current.scale.setScalar(cur.current);
+  });
   return (
-    <group position={[x, 0.05, z]} scale={scale} onClick={onPress}>
-      <mesh scale={[1, 0.45, 1]}>
+    <group ref={ref} position={[x, 0, z]} scale={0.1} onClick={onPress}>
+      <mesh position={[0, 0.06, 0]} scale={[1.1, 0.48, 0.95]} castShadow receiveShadow>
         <dodecahedronGeometry args={[0.2, 0]} />
-        <meshStandardMaterial color="#B5B1A6" flatShading />
+        <meshStandardMaterial color="#AEA99E" flatShading roughness={0.92} />
+      </mesh>
+      <mesh position={[0.02, 0.14, -0.02]} scale={[0.75, 0.42, 0.7]} castShadow>
+        <dodecahedronGeometry args={[0.16, 0]} />
+        <meshStandardMaterial color="#C2BDB2" flatShading roughness={0.9} />
+      </mesh>
+      <mesh position={[0.02, 0.19, -0.02]} scale={[0.5, 0.25, 0.5]}>
+        <dodecahedronGeometry args={[0.11, 0]} />
+        <meshStandardMaterial color="#7BA17A" flatShading roughness={0.9} />
       </mesh>
     </group>
   );
@@ -243,21 +561,42 @@ function Stone({ x, z, scale, onPress }: { x: number; z: number; scale: number; 
 
 const FLOWER_COLORS = ['#E04F5F', '#F2C14E', '#F6F1E7', '#B86BD1', '#F08A4B'];
 
-function Flowers({ x, z, scale, season, onPress }: { x: number; z: number; scale: number; season: Season; onPress?: Press }) {
+function Flowers({
+  x,
+  z,
+  scale,
+  season,
+  onPress,
+}: {
+  x: number;
+  z: number;
+  scale: number;
+  season: Season;
+  onPress?: Press;
+}) {
   const winter = season === 'winter';
+  const ref = useRef<Group>(null);
+  const cur = useRef(0.1);
+  useFrame(({ clock }, delta) => {
+    if (!ref.current) return;
+    cur.current += (scale - cur.current) * Math.min(1, delta * 5);
+    ref.current.scale.setScalar(cur.current);
+    ref.current.rotation.z = Math.sin(clock.getElapsedTime() * 1.7 + x * 2) * 0.06;
+  });
+
   return (
-    <group position={[x, 0, z]} scale={scale} onClick={onPress}>
+    <group ref={ref} position={[x, 0, z]} scale={0.1} onClick={onPress}>
       {FLOWER_COLORS.map((c, i) => {
         const a = (i / FLOWER_COLORS.length) * Math.PI * 2;
         return (
           <group key={i} position={[Math.cos(a) * 0.16, 0, Math.sin(a) * 0.16]}>
             <mesh position={[0, 0.1, 0]}>
-              <cylinderGeometry args={[0.012, 0.012, 0.2, 4]} />
-              <meshStandardMaterial color="#4F7D3A" />
+              <cylinderGeometry args={[0.012, 0.014, 0.21, 5]} />
+              <meshStandardMaterial color="#4F7D3A" roughness={0.85} />
             </mesh>
             <mesh position={[0, 0.22, 0]}>
-              <sphereGeometry args={[0.055, 6, 6]} />
-              <meshStandardMaterial color={winter ? '#E8EEF0' : c} />
+              <dodecahedronGeometry args={[0.056, 0]} />
+              <meshStandardMaterial color={winter ? '#E8EEF0' : c} roughness={0.6} />
             </mesh>
           </group>
         );
@@ -266,32 +605,59 @@ function Flowers({ x, z, scale, season, onPress }: { x: number; z: number; scale
   );
 }
 
-function Lantern({ p, x, z, scale, onPress }: { p: ValleyPalette; x: number; z: number; scale: number; onPress?: Press }) {
+function Lantern({
+  p,
+  x,
+  z,
+  scale,
+  onPress,
+}: {
+  p: ValleyPalette;
+  x: number;
+  z: number;
+  scale: number;
+  onPress?: Press;
+}) {
+  const ref = useRef<Group>(null);
+  const cur = useRef(0.1);
+  useFrame((_, delta) => {
+    if (!ref.current) return;
+    cur.current += (scale - cur.current) * Math.min(1, delta * 5);
+    ref.current.scale.setScalar(cur.current);
+  });
   return (
-    <group position={[x, 0, z]} scale={scale} onClick={onPress}>
-      <mesh position={[0, 0.3, 0]}>
-        <cylinderGeometry args={[0.025, 0.03, 0.6, 6]} />
-        <meshStandardMaterial color="#4A3A2A" />
+    <group ref={ref} position={[x, 0, z]} scale={0.1} onClick={onPress}>
+      <mesh position={[0, 0.3, 0]} castShadow>
+        <cylinderGeometry args={[0.025, 0.032, 0.62, 6]} />
+        <meshStandardMaterial color="#4A3A2A" roughness={0.85} />
       </mesh>
-      <mesh position={[0, 0.66, 0]}>
-        <boxGeometry args={[0.16, 0.2, 0.16]} />
+      <mesh position={[0.05, 0.59, 0]}>
+        <boxGeometry args={[0.14, 0.025, 0.025]} />
+        <meshStandardMaterial color="#4A3A2A" roughness={0.8} />
+      </mesh>
+      <mesh position={[0.1, 0.48, 0]} castShadow>
+        <boxGeometry args={[0.13, 0.18, 0.13]} />
         <meshStandardMaterial
-          color="#F6D27A"
-          emissive="#F6B24A"
-          emissiveIntensity={p.lightsOn ? 1.6 : 0.3}
+          color="#FFE18F"
+          emissive="#F6A83A"
+          emissiveIntensity={p.lightsOn ? 1.8 : 0.35}
+          roughness={0.25}
         />
+      </mesh>
+      <mesh position={[0.1, 0.59, 0]}>
+        <coneGeometry args={[0.1, 0.06, 4]} />
+        <meshStandardMaterial color="#7C5E3E" metalness={0.35} roughness={0.5} />
       </mesh>
     </group>
   );
 }
 
-/** Fires on the hills for Newroz, flickering. */
 function NewrozFires() {
   const lights = useRef<Array<PointLight | null>>([]);
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     lights.current.forEach((l, i) => {
-      if (l) l.intensity = 2 + Math.sin(t * 9 + i * 2) * 0.6 + Math.sin(t * 23 + i) * 0.3;
+      if (l) l.intensity = 2.2 + Math.sin(t * 9 + i * 2) * 0.6 + Math.sin(t * 23 + i) * 0.3;
     });
   });
   const spots: Array<[number, number, number]> = [
@@ -304,16 +670,16 @@ function NewrozFires() {
       {spots.map((s, i) => (
         <group key={i} position={s}>
           <mesh>
-            <coneGeometry args={[0.14, 0.4, 5]} />
-            <meshStandardMaterial color="#FF8A2A" emissive="#FF6A00" emissiveIntensity={2} />
+            <coneGeometry args={[0.16, 0.44, 6]} />
+            <meshStandardMaterial color="#FF8A2A" emissive="#FF6A00" emissiveIntensity={2.2} />
           </mesh>
           <pointLight
             ref={(l) => {
               lights.current[i] = l;
             }}
             color="#FF8A2A"
-            distance={3}
-            intensity={2}
+            distance={3.5}
+            intensity={2.2}
           />
         </group>
       ))}
@@ -326,30 +692,51 @@ export function ValleyScene({
   time,
   newroz,
   mood,
+  accessory = 'none',
+  mode = 'world',
   objects,
   decorations = [],
   rotation,
+  pitch,
+  zoom,
+  focusTarget,
   onSpiritPress,
   onObjectPress,
   onDecorationPress,
 }: ValleySceneProps) {
   const p = paletteFor(season, time);
   const world = useRef<Group>(null);
-  const stars = useMemo(() => starPositions(140), []);
+  const stars = useMemo(() => starPositions(160), []);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     if (!world.current) return;
-    world.current.rotation.y += (rotation.current - world.current.rotation.y) * 0.12;
+    const k = 1 - Math.exp(-9 * Math.min(delta, 0.05));
+    world.current.rotation.y += (rotation.current - world.current.rotation.y) * k;
   });
 
   return (
     <>
-      <CameraRig />
+      <CameraRig mode={mode} pitch={pitch} zoom={zoom} focusTarget={focusTarget} />
       <color attach="background" args={[p.sky]} />
-      <fog attach="fog" args={[p.sky, 14, 30]} />
+      <fog attach="fog" args={[p.fog, 11, 26]} />
       <ambientLight intensity={p.ambient} />
-      <hemisphereLight args={[p.sky, p.ground, 0.5]} />
-      <directionalLight position={SUN[time]} color={p.sunColor} intensity={p.sunIntensity} />
+      <hemisphereLight args={[p.sky, p.ground, 0.55]} />
+      <directionalLight
+        position={SUN[time]}
+        color={p.sunColor}
+        intensity={p.sunIntensity}
+        castShadow
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
+        shadow-camera-near={1}
+        shadow-camera-far={25}
+        shadow-camera-left={-6}
+        shadow-camera-right={6}
+        shadow-camera-top={6}
+        shadow-camera-bottom={-6}
+        shadow-bias={-0.0005}
+      />
+      <directionalLight position={[-4, 5, -6]} color={p.rimColor} intensity={0.45} />
 
       {p.stars && (
         <points>
@@ -360,19 +747,26 @@ export function ValleyScene({
         </points>
       )}
 
+      <AmbientParticles season={season} fireflies={p.fireflies} />
+
       <group ref={world}>
-        {/* Valley floor */}
-        <mesh position={[0, -0.2, 0]}>
-          <cylinderGeometry args={[6, 6.3, 0.4, 28]} />
+        {/* Extended outer valley perimeter */}
+        <mesh position={[0, -0.32, -1]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <circleGeometry args={[14, 36]} />
+          <meshStandardMaterial color={p.ground} roughness={1} />
+        </mesh>
+        {/* Central elevated valley clearing */}
+        <mesh position={[0, -0.2, 0]} receiveShadow>
+          <cylinderGeometry args={[6.2, 6.6, 0.4, 32]} />
           <meshStandardMaterial color={p.ground} flatShading roughness={1} />
         </mesh>
-        <mesh position={[0, 0.005, 1.4]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[3.2, 24]} />
+        <mesh position={[0, 0.006, 1.4]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <circleGeometry args={[3.3, 28]} />
           <meshStandardMaterial color={p.grassTint} roughness={1} />
         </mesh>
 
         <Mountains p={p} />
-        <Stream season={season} />
+        <Stream p={p} season={season} />
         <House p={p} position={[-2.6, 0, -2.2]} />
         <TeaHouse p={p} position={[2.6, 0, -2.2]} />
         {BACK_TREES.map(([x, z, s], i) => (
@@ -385,17 +779,41 @@ export function ValleyScene({
           const press = pressHandler(onObjectPress ? () => onObjectPress(o.memoryId) : undefined);
           switch (o.kind) {
             case 'tree':
-              return <Tree key={o.memoryId} p={p} x={o.x} z={o.z} scale={0.5 + o.growth * 0.5} onPress={press} />;
+              return (
+                <Tree
+                  key={o.memoryId}
+                  p={p}
+                  x={o.x}
+                  z={o.z}
+                  scale={0.55 + o.growth * 0.48}
+                  sprout
+                  onPress={press}
+                />
+              );
             case 'stone':
-              return <Stone key={o.memoryId} x={o.x} z={o.z} scale={0.8 + o.growth * 0.4} onPress={press} />;
+              return <Stone key={o.memoryId} x={o.x} z={o.z} scale={0.85 + o.growth * 0.4} onPress={press} />;
             case 'flowers':
-              return <Flowers key={o.memoryId} x={o.x} z={o.z} season={season} scale={0.7 + o.growth * 0.5} onPress={press} />;
+              return (
+                <Flowers
+                  key={o.memoryId}
+                  x={o.x}
+                  z={o.z}
+                  season={season}
+                  scale={0.75 + o.growth * 0.45}
+                  onPress={press}
+                />
+              );
             case 'lantern':
-              return <Lantern key={o.memoryId} p={p} x={o.x} z={o.z} scale={0.8 + o.growth * 0.3} onPress={press} />;
+              return <Lantern key={o.memoryId} p={p} x={o.x} z={o.z} scale={0.82 + o.growth * 0.3} onPress={press} />;
           }
         })}
 
-        <MountainSpirit mood={mood} position={[0, 0, 1.2]} onPress={onSpiritPress} />
+        <MountainSpirit
+          mood={mood}
+          accessory={accessory}
+          position={[0, 0, 1.2]}
+          onPress={onSpiritPress}
+        />
       </group>
     </>
   );

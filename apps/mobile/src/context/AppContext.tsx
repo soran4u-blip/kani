@@ -7,6 +7,7 @@ import {
   JournalEntry,
   MemoryRecord,
   ReadingAnswers,
+  SpiritAccessoryId,
   SupportedLanguage,
   COMPANION,
   scoreReading,
@@ -35,6 +36,7 @@ const STORAGE_KEYS = {
   token: 'kac.token',
   user: 'kac.user',
   speakReplies: 'kac.speakReplies',
+  accessory: 'kac.accessory',
 } as const;
 
 async function saveSession(token: string, user: UserProfile) {
@@ -95,6 +97,11 @@ interface AppContextValue {
   conversation: Conversation | null;
   messages: ChatMessage[];
   memories: MemoryRecord[];
+  sendingMessage: boolean;
+  lastPlantedMemory: MemoryRecord | null;
+  clearLastPlantedMemory: () => void;
+  accessory: SpiritAccessoryId;
+  setAccessory: (id: SpiritAccessoryId) => void;
   registerUser: (displayName: string) => Promise<void>;
   /** Saves the reading answers and moves on to the match. False if saving failed. */
   submitReading: (answers: ReadingAnswers) => Promise<boolean>;
@@ -146,6 +153,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [conversation, setConversationState] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [memories, setMemories] = useState<MemoryRecord[]>([]);
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [lastPlantedMemory, setLastPlantedMemory] = useState<MemoryRecord | null>(null);
+  const [accessory, setAccessoryState] = useState<SpiritAccessoryId>('none');
   const [today, setToday] = useState<TodayResponse | null>(null);
   const [journal, setJournal] = useState<JournalEntry[]>([]);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus | null>(null);
@@ -172,12 +182,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const [[, savedToken], [, savedUser], [, savedSpeak]] = await AsyncStorage.multiGet([
+        const [[, savedToken], [, savedUser], [, savedSpeak], [, savedAccessory]] = await AsyncStorage.multiGet([
           STORAGE_KEYS.token,
           STORAGE_KEYS.user,
           STORAGE_KEYS.speakReplies,
+          STORAGE_KEYS.accessory,
         ]);
         if (savedSpeak === '1') setSpeakReplies(true);
+        if (savedAccessory) setAccessoryState(savedAccessory as SpiritAccessoryId);
         if (!savedToken) return;
 
         let restored: UserProfile | null = null;
@@ -495,45 +507,58 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setScreen('chat');
   };
 
+  const setAccessory = (id: SpiritAccessoryId) => {
+    setAccessoryState(id);
+    AsyncStorage.setItem(STORAGE_KEYS.accessory, id).catch(() => undefined);
+  };
+
+  const clearLastPlantedMemory = () => setLastPlantedMemory(null);
+
   const sendChatMessage = async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
 
     const conv = conversationRef.current;
-    if (token && conv) {
-      try {
-        const res = await api.sendMessage(token, conv.id, trimmed, language);
-        setMessages((prev) => [...prev, res.userMessage, res.assistantMessage]);
-        if (res.createdMemories?.length) {
-          setMemories((prev) => [...res.createdMemories, ...prev]);
+    setSendingMessage(true);
+    try {
+      if (token && conv) {
+        try {
+          const res = await api.sendMessage(token, conv.id, trimmed, language);
+          setMessages((prev) => [...prev, res.userMessage, res.assistantMessage]);
+          if (res.createdMemories?.length) {
+            setMemories((prev) => [...res.createdMemories, ...prev]);
+            setLastPlantedMemory(res.createdMemories[0]);
+          }
+          if (speakReplies) speak(res.assistantMessage.content);
+          return;
+        } catch {
+          // fallback below
         }
-        if (speakReplies) speak(res.assistantMessage.content);
-        return;
-      } catch {
-        // fallback below
       }
-    }
 
-    const now = new Date().toISOString();
-    const userMsg: ChatMessage = {
-      id: `local_u_${Date.now()}`,
-      conversationId: 'local_conv',
-      role: 'user',
-      content: trimmed,
-      createdAt: now,
-    };
-    const replyText =
-      language === 'ckb'
-        ? `زۆر سوپاس بۆ هاوبەشیکردنت! لە دۆخی ئۆفلایندا من (${companionName}) گوێت لێ دەگرم.`
-        : `Thank you for sharing! In offline preview mode, I (${companionName}) am listening.`;
-    const aiMsg: ChatMessage = {
-      id: `local_a_${Date.now() + 1}`,
-      conversationId: 'local_conv',
-      role: 'assistant',
-      content: replyText,
-      createdAt: now,
-    };
-    setMessages((prev) => [...prev, userMsg, aiMsg]);
+      const now = new Date().toISOString();
+      const userMsg: ChatMessage = {
+        id: `local_u_${Date.now()}`,
+        conversationId: 'local_conv',
+        role: 'user',
+        content: trimmed,
+        createdAt: now,
+      };
+      const replyText =
+        language === 'ckb'
+          ? `زۆر سوپاس بۆ هاوبەشیکردنت! لە دۆخی ئۆفلایندا من (${companionName}) گوێت لێ دەگرم.`
+          : `Thank you for sharing! In offline preview mode, I (${companionName}) am listening.`;
+      const aiMsg: ChatMessage = {
+        id: `local_a_${Date.now() + 1}`,
+        conversationId: 'local_conv',
+        role: 'assistant',
+        content: replyText,
+        createdAt: now,
+      };
+      setMessages((prev) => [...prev, userMsg, aiMsg]);
+    } finally {
+      setSendingMessage(false);
+    }
   };
 
   const loadMemories = async () => {
@@ -637,6 +662,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       conversation,
       messages,
       memories,
+      sendingMessage,
+      lastPlantedMemory,
+      clearLastPlantedMemory,
+      accessory,
+      setAccessory,
       registerUser,
       submitReading,
       completeOnboarding,
@@ -668,6 +698,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       voiceStatus,
       speakReplies,
       speaking,
+      sendingMessage,
+      lastPlantedMemory,
+      accessory,
       booting,
       screen,
       language,

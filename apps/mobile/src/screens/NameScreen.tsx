@@ -13,7 +13,7 @@ import { colors, radii, spacing } from '../theme/tokens';
 
 /** Onboarding: keep the companion's name or give it a new one. */
 export function NameScreen() {
-  const { language, isRTL, user, saveCompanionSettings, setScreen } = useApp();
+  const { language, isRTL, user, accessory, saveCompanionSettings, setScreen } = useApp();
   const [draft, setDraft] = useState(user?.companionName ?? '');
   const [saving, setSaving] = useState(false);
   const defaultName = COMPANION.name[language];
@@ -33,7 +33,7 @@ export function NameScreen() {
       <TopBar onBack={() => setScreen(user?.onboardingCompleted ? 'voice' : 'match')} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.hero}>
-          <SpiritView size="lg" mood={chosen ? 'celebrate' : 'idle'} />
+          <SpiritView size="lg" mood={chosen ? 'celebrate' : 'idle'} accessory={accessory} />
         </View>
         <Text style={[styles.title, isRTL && styles.rtl]}>{s.nameTitle[language]}</Text>
         <Text style={[styles.subtitle, isRTL && styles.rtl]}>

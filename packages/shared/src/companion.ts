@@ -189,6 +189,58 @@ export function dailyFallbackFor(day: string, language: SupportedLanguage) {
   return { day, line: pick.line[language], activity: pick.activity[language] };
 }
 
+export type SpiritAccessoryId = 'none' | 'blossom_crown' | 'tea_scarf' | 'lantern_charm' | 'gold_sprout';
+
+export interface SpiritAccessory {
+  id: SpiritAccessoryId;
+  name: LocalizedText;
+  howUnlocked: LocalizedText;
+  stat?: keyof ValleyStats;
+  needed?: number;
+}
+
+export const SPIRIT_ACCESSORIES: SpiritAccessory[] = [
+  {
+    id: 'none',
+    name: { ckb: 'سادە', en: 'Natural' },
+    howUnlocked: { ckb: 'لە سەرەتاوە کراوەتەوە', en: 'Unlocked from the start' },
+  },
+  {
+    id: 'blossom_crown',
+    name: { ckb: 'تاجی گوڵ', en: 'Blossom Crown' },
+    howUnlocked: { ckb: 'سێ یادەوەری لە دەفتەرەکەدا', en: '3 memories in your notebook' },
+    stat: 'memories',
+    needed: 3,
+  },
+  {
+    id: 'tea_scarf',
+    name: { ckb: 'ملپێچی گەرم', en: 'Warm Scarf' },
+    howUnlocked: { ckb: 'یەکەم تێبینی ڕۆژژمێر', en: 'Your first journal entry' },
+    stat: 'journalEntries',
+    needed: 1,
+  },
+  {
+    id: 'lantern_charm',
+    name: { ckb: 'چرای گەشاوە', en: 'Lantern Charm' },
+    howUnlocked: { ckb: 'سێ ڕۆژ سەردانی دۆڵەکە', en: 'Visit the valley on 3 days' },
+    stat: 'visitDays',
+    needed: 3,
+  },
+  {
+    id: 'gold_sprout',
+    name: { ckb: 'لقە زێڕینە', en: 'Golden Sprout' },
+    howUnlocked: { ckb: 'دوو ئامانج لە یادەوەری', en: 'Share 2 goals' },
+    stat: 'goals',
+    needed: 2,
+  },
+];
+
+export function unlockedAccessories(stats: ValleyStats): SpiritAccessoryId[] {
+  return SPIRIT_ACCESSORIES.filter(
+    (a) => !a.stat || stats[a.stat] >= (a.needed ?? 0),
+  ).map((a) => a.id);
+}
+
 // --- Screen text for these features --------------------------------------------
 
 export const COMPANION_STRINGS = {
@@ -244,6 +296,14 @@ export const COMPANION_STRINGS = {
   },
   todayActivityLabel: { ckb: 'چالاکی ئەمڕۆ', en: "Today's activity" },
   decorationsTitle: { ckb: 'دۆڵەکەت', en: 'Your valley' },
+  plantedMemory: { ckb: 'لە دۆڵەکەتدا چێنرا: {content}', en: 'Planted in your valley: {content}' },
+  accessoriesTitle: { ckb: 'ڕازاندنەوەی {name}', en: 'Style {name}' },
+  accessoryLocked: { ckb: 'بۆ کردنەوە: {how}', en: 'Unlock: {how}' },
+  valleyView: { ckb: 'دۆڵەکە', en: 'Valley' },
+  talkMode: { ckb: 'گفتوگۆی دەنگی', en: 'Talk' },
+  exitTalkMode: { ckb: 'نووسین', en: 'Chat' },
+  thinking: { ckb: '{name} بیردەکاتەوە...', en: '{name} is thinking...' },
+  resetCamera: { ckb: 'سەرەتا', en: 'Center' },
 } satisfies Record<string, LocalizedText>;
 
 // --- Greeting and check-in text --------------------------------------------------

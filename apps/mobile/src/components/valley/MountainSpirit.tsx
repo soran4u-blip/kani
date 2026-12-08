@@ -1,91 +1,194 @@
 import React, { useRef } from 'react';
-import { useFrame } from './r3f';
 import type { Group, Mesh, MeshStandardMaterial, PointLight } from 'three';
+import type { SpiritAccessoryId } from '@kac/shared';
+import { useFrame } from './r3f';
 import { MOOD_GLOW, SpiritMood } from './palette';
 
 interface Props {
   mood: SpiritMood;
+  accessory?: SpiritAccessoryId;
   position?: [number, number, number];
   onPress?: () => void;
 }
 
+const BODY = '#A6C8AF';
+const BODY_SHADOW = '#7BA386';
+const HEAD = '#C5DCC9';
+const MANTLE = '#6E9A7A';
+const LEAF = '#4F8A5B';
+const LEAF_TIP = '#6EB37D';
+const GOLD_LEAF = '#E7B94B';
+const GOLD_LEAF_TIP = '#F5D576';
+const EYE_WHITE = '#F9F7F1';
+const PUPIL = '#18221E';
+const BLUSH = '#F09D8C';
+
+const CROWN_ANGLES = [0, 1, 2, 3, 4].map((i) => (i / 5) * Math.PI * 2);
+const CROWN_COLORS = ['#F6B9C9', '#FCE3EC', '#F7C9B6', '#F6B9C9', '#FCE3EC'];
+
 /**
- * Hawrê v2 — soft, round mountain-spring spirit.
- *
- * Design goals:
- * - Big head / small body proportions so it reads as cute and friendly
- * - Large expressive eyes with highlights
- * - Soft rounded shapes, warm glowing core
- * - Clear mood animation (idle float, listening lean, speaking bounce, celebrate hop)
- * - Still light enough for low-end phones (simple geometries only)
+ * Hawrê v3 — expressive, multi-part mountain-spring spirit.
+ * Features articulated arms, dynamic mouth & brow expressions, gaze drift,
+ * breathing/mood kinematics, and unlockable valley accessories.
  */
-export function MountainSpirit({ mood, position = [0, 0, 0], onPress }: Props) {
+export function MountainSpirit({
+  mood,
+  accessory = 'none',
+  position = [0, 0, 0],
+  onPress,
+}: Props) {
   const root = useRef<Group>(null);
   const body = useRef<Group>(null);
   const head = useRef<Group>(null);
+  const armL = useRef<Group>(null);
+  const armR = useRef<Group>(null);
+  const earL = useRef<Mesh>(null);
+  const earR = useRef<Mesh>(null);
+  const browL = useRef<Mesh>(null);
+  const browR = useRef<Mesh>(null);
   const leftEye = useRef<Mesh>(null);
   const rightEye = useRef<Mesh>(null);
   const leftPupil = useRef<Mesh>(null);
   const rightPupil = useRef<Mesh>(null);
+  const smileMouth = useRef<Mesh>(null);
+  const openMouth = useRef<Mesh>(null);
   const core = useRef<MeshStandardMaterial>(null);
   const glow = useRef<PointLight>(null);
   const cheekL = useRef<MeshStandardMaterial>(null);
   const cheekR = useRef<MeshStandardMaterial>(null);
+  const scarfTail = useRef<Mesh>(null);
+  const charmOrb = useRef<Group>(null);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
+    const dt = Math.min(delta, 0.05);
+    const lerpK = 1 - Math.exp(-8 * dt);
     if (!root.current || !body.current || !head.current) return;
 
-    // --- Base motion -------------------------------------------------------
-    let y = 0.55 + Math.sin(t * 1.5) * 0.04;
-    let bodySquash = 1;
+    // --- Target pose per mood ---
+    let y = 0.55 + Math.sin(t * 1.6) * 0.04;
+    let bodySquash = 1 + Math.sin(t * 1.6) * 0.015;
     let headBob = 0;
     let tilt = 0;
+    let headTiltX = 0;
     let lookY = 0;
-    let glowStrength = 0.55 + Math.sin(t * 1.1) * 0.08;
-    let cheekOpacity = 0.45;
+    let glowStrength = 0.6 + Math.sin(t * 1.2) * 0.08;
+    let cheekOpacity = 0.44;
+    let armLRotZ = 0.25 + Math.sin(t * 1.6) * 0.05;
+    let armRRotZ = -0.25 - Math.sin(t * 1.6) * 0.05;
+    let armRRotX = 0;
+    let browLift = 0;
+    let browTilt = 0;
+    let mouthOpenScale = 0.01;
+    let smileScaleY = 0.36;
 
     if (mood === 'speaking') {
-      // Quick bounce while talking
-      bodySquash = 1 + Math.sin(t * 11) * 0.05;
-      headBob = Math.sin(t * 11) * 0.03;
-      glowStrength = 0.85 + Math.abs(Math.sin(t * 7)) * 0.25;
-      cheekOpacity = 0.7;
+      bodySquash = 1 + Math.sin(t * 10) * 0.045;
+      headBob = Math.sin(t * 10) * 0.025;
+      glowStrength = 0.92 + Math.abs(Math.sin(t * 7)) * 0.28;
+      cheekOpacity = 0.68;
+      armLRotZ = 0.45 + Math.sin(t * 6.5) * 0.24;
+      armRRotZ = -0.45 - Math.cos(t * 6.5) * 0.24;
+      mouthOpenScale = 0.35 + Math.abs(Math.sin(t * 12)) * 0.65;
+      smileScaleY = 0.12;
+      browLift = 0.012;
     } else if (mood === 'listening') {
-      // Lean in, eyes a bit wider, soft glow
-      tilt = 0.18;
-      lookY = 0.08;
-      glowStrength = 0.75;
-      cheekOpacity = 0.55;
+      tilt = 0.14;
+      headTiltX = -0.06;
+      lookY = 0.06;
+      glowStrength = 0.78;
+      cheekOpacity = 0.56;
+      armLRotZ = 0.14;
+      armRRotZ = -0.14;
+      browLift = 0.022;
+      browTilt = 0.16;
+      mouthOpenScale = 0.22;
+      smileScaleY = 0.24;
+    } else if (mood === 'thinking') {
+      tilt = -0.1;
+      headTiltX = -0.14;
+      lookY = -0.22;
+      glowStrength = 0.7 + Math.sin(t * 3.2) * 0.25;
+      cheekOpacity = 0.35;
+      armLRotZ = 0.18;
+      armRRotZ = -0.95;
+      armRRotX = -0.55;
+      browLift = 0.015;
+      browTilt = -0.14;
+      mouthOpenScale = 0.08;
+      smileScaleY = 0.15;
     } else if (mood === 'celebrate') {
-      // Happy hop
-      y += Math.abs(Math.sin(t * 5.5)) * 0.32;
-      bodySquash = 1 - Math.abs(Math.cos(t * 5.5)) * 0.08;
-      headBob = Math.sin(t * 5.5) * 0.05;
-      glowStrength = 1.05;
+      y += Math.abs(Math.sin(t * 5.8)) * 0.34;
+      bodySquash = 1 - Math.abs(Math.cos(t * 5.8)) * 0.09;
+      headBob = Math.sin(t * 5.8) * 0.045;
+      glowStrength = 1.15;
       cheekOpacity = 0.85;
+      armLRotZ = 1.25 + Math.sin(t * 9) * 0.25;
+      armRRotZ = -1.25 - Math.sin(t * 9) * 0.25;
+      browLift = 0.028;
+      mouthOpenScale = 0.55;
+      smileScaleY = 0.55;
+    } else if (mood === 'sleepy') {
+      y = 0.5 + Math.sin(t * 0.9) * 0.025;
+      bodySquash = 1 + Math.sin(t * 0.9) * 0.02;
+      headTiltX = 0.12;
+      glowStrength = 0.35 + Math.sin(t * 0.9) * 0.06;
+      cheekOpacity = 0.3;
+      armLRotZ = 0.12;
+      armRRotZ = -0.12;
+      browLift = -0.015;
     } else {
-      // Idle: gentle look-around
-      lookY = Math.sin(t * 0.35) * 0.28;
+      lookY = Math.sin(t * 0.38) * 0.26;
     }
 
-    root.current.position.y = y;
+    root.current.position.y += (y - root.current.position.y) * lerpK;
     body.current.scale.set(
       1 / Math.sqrt(bodySquash),
       bodySquash,
       1 / Math.sqrt(bodySquash),
     );
-    body.current.rotation.z += (tilt - body.current.rotation.z) * 0.12;
+    body.current.rotation.z += (tilt - body.current.rotation.z) * lerpK;
+
     head.current.position.y = 0.42 + headBob;
-    head.current.rotation.y = lookY;
+    head.current.rotation.y += (lookY - head.current.rotation.y) * lerpK;
+    head.current.rotation.x += (headTiltX - head.current.rotation.x) * lerpK;
 
-    // Blink ~every 3.4 s for 0.11 s
-    const blink = t % 3.4 < 0.11 ? 0.12 : mood === 'listening' ? 1.15 : 1;
-    leftEye.current?.scale.set(1, blink, 1);
-    rightEye.current?.scale.set(1, blink, 1);
+    if (armL.current && armR.current) {
+      armL.current.rotation.z += (armLRotZ - armL.current.rotation.z) * lerpK;
+      armR.current.rotation.z += (armRRotZ - armR.current.rotation.z) * lerpK;
+      armR.current.rotation.x += (armRRotX - armR.current.rotation.x) * lerpK;
+    }
 
-    // Subtle pupil drift when idle
-    if (mood === 'idle') {
+    if (earL.current && earR.current) {
+      const earBase = mood === 'sleepy' ? 0.65 : mood === 'celebrate' ? 0.22 : 0.4;
+      earL.current.rotation.z += (earBase - earL.current.rotation.z) * lerpK;
+      earR.current.rotation.z += (-earBase - earR.current.rotation.z) * lerpK;
+    }
+
+    if (browL.current && browR.current) {
+      browL.current.position.y = 0.165 + browLift;
+      browR.current.position.y = 0.165 + browLift;
+      browL.current.rotation.z = 0.08 + browTilt;
+      browR.current.rotation.z = -0.08 - browTilt;
+    }
+
+    // Natural blink
+    const blinkCycle = t % 3.6 < 0.12;
+    const eyeScaleY = blinkCycle
+      ? 0.1
+      : mood === 'sleepy'
+        ? 0.48
+        : mood === 'listening'
+          ? 1.14
+          : 1;
+    leftEye.current?.scale.set(1, eyeScaleY, 1);
+    rightEye.current?.scale.set(1, eyeScaleY, 1);
+
+    // Gaze drift
+    if (mood === 'thinking') {
+      leftPupil.current?.position.set(-0.14, 0.055, 0.43);
+      rightPupil.current?.position.set(0.12, 0.055, 0.43);
+    } else if (mood === 'idle') {
       const px = Math.sin(t * 0.6) * 0.012;
       const py = Math.cos(t * 0.45) * 0.008;
       leftPupil.current?.position.set(-0.13 + px, 0.03 + py, 0.43);
@@ -95,10 +198,30 @@ export function MountainSpirit({ mood, position = [0, 0, 0], onPress }: Props) {
       rightPupil.current?.position.set(0.13, 0.03, 0.43);
     }
 
+    if (openMouth.current) {
+      openMouth.current.scale.set(1, Math.max(0.01, mouthOpenScale), 1);
+      openMouth.current.visible = mouthOpenScale > 0.05;
+    }
+    if (smileMouth.current) {
+      smileMouth.current.scale.set(1, smileScaleY, 0.6);
+    }
+
     if (core.current) core.current.emissiveIntensity = glowStrength;
-    if (glow.current) glow.current.intensity = glowStrength * 0.3;
+    if (glow.current) glow.current.intensity = glowStrength * 0.35;
     if (cheekL.current) cheekL.current.opacity = cheekOpacity;
     if (cheekR.current) cheekR.current.opacity = cheekOpacity;
+
+    if (scarfTail.current) {
+      scarfTail.current.rotation.z = -0.25 + Math.sin(t * 2.1) * 0.1;
+    }
+    if (charmOrb.current) {
+      charmOrb.current.position.set(
+        -0.55 + Math.sin(t * 1.3) * 0.05,
+        0.38 + Math.cos(t * 1.8) * 0.07,
+        0.2,
+      );
+      charmOrb.current.rotation.y = t * 0.8;
+    }
   });
 
   const handlePress = onPress
@@ -108,153 +231,257 @@ export function MountainSpirit({ mood, position = [0, 0, 0], onPress }: Props) {
       }
     : undefined;
 
-  // Soft cream-green body, warm core
-  const BODY = '#A8C9B0';
-  const BODY_SHADOW = '#7FA88A';
-  const HEAD = '#C5DCC9';
-  const LEAF = '#4F8A5B';
-  const LEAF_TIP = '#6BB07A';
-  const EYE_WHITE = '#F8F6F0';
-  const PUPIL = '#1A2420';
-  const BLUSH = '#F0A090';
+  const goldLeaves = accessory === 'gold_sprout';
 
   return (
     <group position={position}>
-      {/* Soft contact shadow */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]} receiveShadow>
-        <circleGeometry args={[0.38, 24]} />
-        <meshBasicMaterial color="#000000" transparent opacity={0.12} />
+      {/* Soft grounded contact shadow */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.015, 0]} receiveShadow>
+        <circleGeometry args={[0.42, 24]} />
+        <meshBasicMaterial color="#0D1914" transparent opacity={0.16} depthWrite={false} />
       </mesh>
 
       <group ref={root} onClick={handlePress}>
-      <group ref={body}>
-        {/* ---- Body (rounded pear) ---- */}
-        <mesh position={[0, 0.18, 0]} castShadow>
-          <sphereGeometry args={[0.38, 20, 16]} />
-          <meshStandardMaterial color={BODY} roughness={0.7} />
-        </mesh>
-        {/* Slightly darker underside for volume */}
-        <mesh position={[0, 0.06, 0]} scale={[0.92, 0.55, 0.92]}>
-          <sphereGeometry args={[0.38, 16, 12]} />
-          <meshStandardMaterial color={BODY_SHADOW} roughness={0.85} />
-        </mesh>
+        <group ref={body}>
+          {/* ---- Primary body (rounded moss-stone silhouette) ---- */}
+          <mesh position={[0, 0.18, 0]} castShadow receiveShadow>
+            <sphereGeometry args={[0.38, 22, 18]} />
+            <meshStandardMaterial color={BODY} roughness={0.72} metalness={0.02} />
+          </mesh>
+          <mesh position={[0, 0.05, 0]} scale={[0.92, 0.56, 0.92]} castShadow>
+            <sphereGeometry args={[0.38, 18, 14]} />
+            <meshStandardMaterial color={BODY_SHADOW} roughness={0.86} />
+          </mesh>
 
-        {/* Glowing heart / core */}
-        {/* Sits on the chest below the head, so its light does not wash out the face. */}
-        <mesh position={[0, 0.12, 0.33]}>
-          <sphereGeometry args={[0.07, 12, 12]} />
-          <meshStandardMaterial
-            ref={core}
+          {/* Mossy shoulder mantle / collar */}
+          <mesh position={[0, 0.33, 0]} rotation={[Math.PI / 2 + 0.08, 0, 0]} castShadow>
+            <torusGeometry args={[0.28, 0.055, 10, 22]} />
+            <meshStandardMaterial color={MANTLE} roughness={0.82} />
+          </mesh>
+
+          {/* Optional Tea-House Scarf accessory */}
+          {accessory === 'tea_scarf' && (
+            <group>
+              <mesh position={[0, 0.36, 0.01]} rotation={[Math.PI / 2 + 0.05, 0, 0]} castShadow>
+                <torusGeometry args={[0.3, 0.062, 10, 24]} />
+                <meshStandardMaterial color="#B94B32" roughness={0.8} />
+              </mesh>
+              <mesh ref={scarfTail} position={[0.2, 0.2, 0.25]} rotation={[0.15, 0.2, -0.25]} castShadow>
+                <boxGeometry args={[0.1, 0.28, 0.04]} />
+                <meshStandardMaterial color="#D66844" roughness={0.82} />
+              </mesh>
+            </group>
+          )}
+
+          {/* Stone amulet ring + glowing heart core */}
+          <mesh position={[0, 0.12, 0.33]}>
+            <torusGeometry args={[0.085, 0.016, 8, 18]} />
+            <meshStandardMaterial color="#C8AE7D" roughness={0.35} metalness={0.45} />
+          </mesh>
+          <mesh position={[0, 0.12, 0.335]}>
+            <sphereGeometry args={[0.065, 14, 14]} />
+            <meshStandardMaterial
+              ref={core}
+              color={MOOD_GLOW[mood]}
+              emissive={MOOD_GLOW[mood]}
+              emissiveIntensity={0.8}
+              roughness={0.25}
+            />
+          </mesh>
+          <pointLight
+            ref={glow}
+            position={[0, 0.1, 0.52]}
             color={MOOD_GLOW[mood]}
-            emissive={MOOD_GLOW[mood]}
-            emissiveIntensity={1}
-            roughness={0.3}
+            distance={1.1}
+            intensity={0.3}
           />
-        </mesh>
-        <pointLight
-          ref={glow}
-          position={[0, 0.08, 0.5]}
-          color={MOOD_GLOW[mood]}
-          distance={0.9}
-          intensity={0.3}
-        />
 
-        {/* ---- Head (big, soft) ---- */}
-        <group ref={head} position={[0, 0.42, 0]}>
-          <mesh castShadow>
-            <sphereGeometry args={[0.42, 22, 18]} />
-            <meshStandardMaterial color={HEAD} roughness={0.65} />
-          </mesh>
+          {/* Articulated left & right arms */}
+          <group ref={armL} position={[-0.36, 0.24, 0.04]}>
+            <mesh position={[-0.06, -0.08, 0.02]} rotation={[0, 0, 0.3]} scale={[0.7, 1.15, 0.7]} castShadow>
+              <sphereGeometry args={[0.095, 12, 10]} />
+              <meshStandardMaterial color={BODY} roughness={0.72} />
+            </mesh>
+          </group>
+          <group ref={armR} position={[0.36, 0.24, 0.04]}>
+            <mesh position={[0.06, -0.08, 0.02]} rotation={[0, 0, -0.3]} scale={[0.7, 1.15, 0.7]} castShadow>
+              <sphereGeometry args={[0.095, 12, 10]} />
+              <meshStandardMaterial color={BODY} roughness={0.72} />
+            </mesh>
+          </group>
 
-          {/* Soft ear-like nubs (adds personality) */}
-          <mesh position={[-0.34, 0.18, -0.05]} rotation={[0, 0, 0.4]} scale={[0.55, 0.7, 0.5]}>
-            <sphereGeometry args={[0.16, 12, 10]} />
-            <meshStandardMaterial color={BODY} roughness={0.7} />
-          </mesh>
-          <mesh position={[0.34, 0.18, -0.05]} rotation={[0, 0, -0.4]} scale={[0.55, 0.7, 0.5]}>
-            <sphereGeometry args={[0.16, 12, 10]} />
-            <meshStandardMaterial color={BODY} roughness={0.7} />
-          </mesh>
+          {/* Optional orbiting Lantern Charm accessory */}
+          {accessory === 'lantern_charm' && (
+            <group ref={charmOrb} position={[-0.55, 0.38, 0.2]}>
+              <mesh position={[0, 0.08, 0]}>
+                <cylinderGeometry args={[0.04, 0.06, 0.03, 6]} />
+                <meshStandardMaterial color="#8A6A45" roughness={0.45} metalness={0.5} />
+              </mesh>
+              <mesh>
+                <boxGeometry args={[0.09, 0.11, 0.09]} />
+                <meshStandardMaterial
+                  color="#FFE08C"
+                  emissive="#FFAD42"
+                  emissiveIntensity={1.6}
+                  roughness={0.25}
+                />
+              </mesh>
+              <mesh position={[0, -0.07, 0]}>
+                <cylinderGeometry args={[0.05, 0.03, 0.025, 6]} />
+                <meshStandardMaterial color="#8A6A45" roughness={0.45} metalness={0.5} />
+              </mesh>
+            </group>
+          )}
 
-          {/* Leaf sprout on top */}
-          <mesh position={[0.02, 0.44, -0.05]} rotation={[0.15, 0.3, -0.2]}>
-            <coneGeometry args={[0.07, 0.22, 6]} />
-            <meshStandardMaterial color={LEAF} roughness={0.8} />
-          </mesh>
-          <mesh position={[-0.06, 0.4, 0.02]} rotation={[-0.1, -0.4, 0.35]}>
-            <coneGeometry args={[0.055, 0.16, 5]} />
-            <meshStandardMaterial color={LEAF_TIP} roughness={0.8} />
-          </mesh>
+          {/* ---- Head ---- */}
+          <group ref={head} position={[0, 0.42, 0]}>
+            <mesh castShadow receiveShadow>
+              <sphereGeometry args={[0.42, 24, 20]} />
+              <meshStandardMaterial color={HEAD} roughness={0.62} />
+            </mesh>
 
-          {/* ---- Eyes (large, friendly) ---- */}
-          {/* Eye whites */}
-          <mesh ref={leftEye} position={[-0.14, 0.04, 0.36]}>
-            <sphereGeometry args={[0.11, 14, 12]} />
-            <meshStandardMaterial color={EYE_WHITE} roughness={0.25} />
-          </mesh>
-          <mesh ref={rightEye} position={[0.14, 0.04, 0.36]}>
-            <sphereGeometry args={[0.11, 14, 12]} />
-            <meshStandardMaterial color={EYE_WHITE} roughness={0.25} />
-          </mesh>
+            {/* Expressive ear-nubs */}
+            <mesh
+              ref={earL}
+              position={[-0.34, 0.19, -0.04]}
+              rotation={[0, 0, 0.4]}
+              scale={[0.56, 0.74, 0.5]}
+              castShadow
+            >
+              <sphereGeometry args={[0.16, 12, 10]} />
+              <meshStandardMaterial color={BODY} roughness={0.72} />
+            </mesh>
+            <mesh
+              ref={earR}
+              position={[0.34, 0.19, -0.04]}
+              rotation={[0, 0, -0.4]}
+              scale={[0.56, 0.74, 0.5]}
+              castShadow
+            >
+              <sphereGeometry args={[0.16, 12, 10]} />
+              <meshStandardMaterial color={BODY} roughness={0.72} />
+            </mesh>
 
-          {/* Pupils */}
-          <mesh ref={leftPupil} position={[-0.13, 0.03, 0.43]}>
-            <sphereGeometry args={[0.05, 12, 10]} />
-            <meshStandardMaterial color={PUPIL} roughness={0.2} />
-          </mesh>
-          <mesh ref={rightPupil} position={[0.13, 0.03, 0.43]}>
-            <sphereGeometry args={[0.05, 12, 10]} />
-            <meshStandardMaterial color={PUPIL} roughness={0.2} />
-          </mesh>
+            {/* Leaf sprout (turns golden when gold_sprout is equipped) */}
+            <mesh position={[0.02, 0.45, -0.04]} rotation={[0.15, 0.3, -0.2]} castShadow>
+              <coneGeometry args={[0.072, 0.24, 7]} />
+              <meshStandardMaterial
+                color={goldLeaves ? GOLD_LEAF : LEAF}
+                roughness={goldLeaves ? 0.35 : 0.78}
+                metalness={goldLeaves ? 0.45 : 0}
+              />
+            </mesh>
+            <mesh position={[-0.06, 0.41, 0.02]} rotation={[-0.1, -0.4, 0.35]} castShadow>
+              <coneGeometry args={[0.056, 0.17, 6]} />
+              <meshStandardMaterial
+                color={goldLeaves ? GOLD_LEAF_TIP : LEAF_TIP}
+                roughness={goldLeaves ? 0.35 : 0.78}
+                metalness={goldLeaves ? 0.4 : 0}
+              />
+            </mesh>
 
-          {/* Eye highlights */}
-          <mesh position={[-0.11, 0.075, 0.485]}>
-            <sphereGeometry args={[0.028, 8, 8]} />
-            <meshBasicMaterial color="#FFFFFF" />
-          </mesh>
-          <mesh position={[0.17, 0.075, 0.485]}>
-            <sphereGeometry args={[0.028, 8, 8]} />
-            <meshBasicMaterial color="#FFFFFF" />
-          </mesh>
-          {/* Tiny secondary highlights */}
-          <mesh position={[-0.15, 0.005, 0.478]}>
-            <sphereGeometry args={[0.012, 6, 6]} />
-            <meshBasicMaterial color="#FFFFFF" />
-          </mesh>
-          <mesh position={[0.13, 0.005, 0.478]}>
-            <sphereGeometry args={[0.012, 6, 6]} />
-            <meshBasicMaterial color="#FFFFFF" />
-          </mesh>
+            {/* Optional Blossom Crown accessory */}
+            {accessory === 'blossom_crown' && (
+              <group position={[0, 0.32, 0.02]} rotation={[0.18, 0, 0]}>
+                <mesh rotation={[Math.PI / 2, 0, 0]}>
+                  <torusGeometry args={[0.25, 0.018, 6, 20]} />
+                  <meshStandardMaterial color="#588A4C" roughness={0.8} />
+                </mesh>
+                {CROWN_ANGLES.map((a, i) => (
+                  <mesh key={i} position={[Math.cos(a) * 0.25, 0.02, Math.sin(a) * 0.25]}>
+                    <dodecahedronGeometry args={[0.052, 0]} />
+                    <meshStandardMaterial color={CROWN_COLORS[i]} roughness={0.6} />
+                  </mesh>
+                ))}
+              </group>
+            )}
 
-          {/* Soft blush cheeks */}
-          <mesh position={[-0.26, -0.08, 0.3]}>
-            <sphereGeometry args={[0.07, 10, 8]} />
-            <meshStandardMaterial
-              ref={cheekL}
-              color={BLUSH}
-              transparent
-              opacity={0.45}
-              roughness={0.9}
-            />
-          </mesh>
-          <mesh position={[0.26, -0.08, 0.3]}>
-            <sphereGeometry args={[0.07, 10, 8]} />
-            <meshStandardMaterial
-              ref={cheekR}
-              color={BLUSH}
-              transparent
-              opacity={0.45}
-              roughness={0.9}
-            />
-          </mesh>
+            {/* Eyebrows */}
+            <mesh ref={browL} position={[-0.14, 0.165, 0.37]} rotation={[0, 0, 0.08]}>
+              <capsuleGeometry args={[0.012, 0.065, 4, 8]} />
+              <meshStandardMaterial color="#4A6353" roughness={0.7} />
+            </mesh>
+            <mesh ref={browR} position={[0.14, 0.165, 0.37]} rotation={[0, 0, -0.08]}>
+              <capsuleGeometry args={[0.012, 0.065, 4, 8]} />
+              <meshStandardMaterial color="#4A6353" roughness={0.7} />
+            </mesh>
 
-          {/* Tiny soft mouth (subtle smile) */}
-          <mesh position={[0, -0.1, 0.405]} rotation={[0.2, 0, Math.PI]} scale={[1, 0.35, 0.6]}>
-            <torusGeometry args={[0.06, 0.012, 6, 12, Math.PI]} />
-            <meshStandardMaterial color="#5A6B60" roughness={0.6} />
-          </mesh>
+            {/* Eyes */}
+            <mesh ref={leftEye} position={[-0.14, 0.04, 0.36]}>
+              <sphereGeometry args={[0.11, 14, 12]} />
+              <meshStandardMaterial color={EYE_WHITE} roughness={0.22} />
+            </mesh>
+            <mesh ref={rightEye} position={[0.14, 0.04, 0.36]}>
+              <sphereGeometry args={[0.11, 14, 12]} />
+              <meshStandardMaterial color={EYE_WHITE} roughness={0.22} />
+            </mesh>
+
+            {/* Pupils */}
+            <mesh ref={leftPupil} position={[-0.13, 0.03, 0.43]}>
+              <sphereGeometry args={[0.052, 12, 10]} />
+              <meshStandardMaterial color={PUPIL} roughness={0.18} />
+            </mesh>
+            <mesh ref={rightPupil} position={[0.13, 0.03, 0.43]}>
+              <sphereGeometry args={[0.052, 12, 10]} />
+              <meshStandardMaterial color={PUPIL} roughness={0.18} />
+            </mesh>
+
+            {/* Eye highlights */}
+            <mesh position={[-0.11, 0.075, 0.485]}>
+              <sphereGeometry args={[0.028, 8, 8]} />
+              <meshBasicMaterial color="#FFFFFF" />
+            </mesh>
+            <mesh position={[0.17, 0.075, 0.485]}>
+              <sphereGeometry args={[0.028, 8, 8]} />
+              <meshBasicMaterial color="#FFFFFF" />
+            </mesh>
+            <mesh position={[-0.15, 0.005, 0.478]}>
+              <sphereGeometry args={[0.012, 6, 6]} />
+              <meshBasicMaterial color="#FFFFFF" />
+            </mesh>
+            <mesh position={[0.13, 0.005, 0.478]}>
+              <sphereGeometry args={[0.012, 6, 6]} />
+              <meshBasicMaterial color="#FFFFFF" />
+            </mesh>
+
+            {/* Soft blush cheeks */}
+            <mesh position={[-0.26, -0.08, 0.3]}>
+              <sphereGeometry args={[0.07, 10, 8]} />
+              <meshStandardMaterial
+                ref={cheekL}
+                color={BLUSH}
+                transparent
+                opacity={0.44}
+                roughness={0.9}
+              />
+            </mesh>
+            <mesh position={[0.26, -0.08, 0.3]}>
+              <sphereGeometry args={[0.07, 10, 8]} />
+              <meshStandardMaterial
+                ref={cheekR}
+                color={BLUSH}
+                transparent
+                opacity={0.44}
+                roughness={0.9}
+              />
+            </mesh>
+
+            {/* Smile + dynamic speaking mouth */}
+            <mesh
+              ref={smileMouth}
+              position={[0, -0.1, 0.405]}
+              rotation={[0.2, 0, Math.PI]}
+              scale={[1, 0.36, 0.6]}
+            >
+              <torusGeometry args={[0.06, 0.013, 6, 14, Math.PI]} />
+              <meshStandardMaterial color="#4B5D51" roughness={0.55} />
+            </mesh>
+            <mesh ref={openMouth} position={[0, -0.105, 0.408]} visible={false}>
+              <sphereGeometry args={[0.042, 12, 10]} />
+              <meshStandardMaterial color="#583B3A" roughness={0.6} />
+            </mesh>
+          </group>
         </group>
-      </group>
       </group>
     </group>
   );

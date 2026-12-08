@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express, { NextFunction, Request, Response } from 'express';
 import { config } from './config.js';
@@ -12,6 +15,9 @@ import { adminRouter } from './modules/admin/routes.js';
 import { onboardingRouter } from './modules/onboarding/routes.js';
 import { companionRouter } from './modules/companion/routes.js';
 import { voiceRouter } from './modules/voice/routes.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const webDistDir = path.resolve(__dirname, '../../mobile/dist');
 
 const app = express();
 
@@ -41,6 +47,19 @@ app.use('/api/onboarding', onboardingRouter);
 app.use('/api/companion', companionRouter);
 app.use('/api/voice', voiceRouter);
 
+if (fs.existsSync(webDistDir)) {
+  app.use(express.static(webDistDir));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path === '/health') return next();
+    const indexPath = path.join(webDistDir, 'index.html');
+    if (fs.existsSync(indexPath)) {
+      res.sendFile(indexPath);
+      return;
+    }
+    next();
+  });
+}
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   // Body parser errors (bad JSON, body too large) carry their own 4xx status.
@@ -58,9 +77,9 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 
 async function start() {
   const storage = await initRepository();
-  app.listen(config.port, () => {
+  app.listen(config.port, '0.0.0.0', () => {
     console.log(
-      `[API] Kurdish AI Companion listening on http://localhost:${config.port} (AI=${config.ai.provider}, storage=${storage.kind})`,
+      `[API] Kurdish AI Companion listening on http://0.0.0.0:${config.port} (AI=${config.ai.provider}, storage=${storage.kind})`,
     );
   });
 }
