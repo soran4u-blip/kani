@@ -753,27 +753,44 @@ function Tree({
   );
 }
 
+/** Cairn pebbles from the bottom up: [y, radius, squash, colour]. */
+const CAIRN: Array<[number, number, number, string]> = [
+  [0.05, 0.17, 0.55, '#D9C7A8'],
+  [0.15, 0.13, 0.6, '#E7C4B6'],
+  [0.235, 0.095, 0.65, '#CFC8C0'],
+  [0.3, 0.065, 0.7, '#EFE3D0'],
+];
+
+/** A memory stone: a small clay cairn of pebbles, each a little tilted. */
 function Stone({ x, z, scale, onPress }: { x: number; z: number; scale: number; onPress?: Press }) {
   const ref = useRef<Group>(null);
   const cur = useRef(0.1);
+  // A stable lean per cairn, so no two look the same and none moves between visits.
+  const lean = Math.sin(x * 7.13 + z * 3.71);
   useFrame((_, delta) => {
     if (!ref.current) return;
     cur.current += (scale - cur.current) * Math.min(1, delta * 5);
     ref.current.scale.setScalar(cur.current);
   });
   return (
-    <group ref={ref} position={[x, 0, z]} scale={0.1} onClick={onPress}>
-      <mesh position={[0, 0.06, 0]} scale={[1.1, 0.48, 0.95]} castShadow receiveShadow>
-        <sphereGeometry args={[0.2, 16, 12]} />
-        <meshStandardMaterial color="#AEA99E" roughness={0.92} />
-      </mesh>
-      <mesh position={[0.02, 0.14, -0.02]} scale={[0.75, 0.42, 0.7]} castShadow>
-        <sphereGeometry args={[0.16, 16, 12]} />
-        <meshStandardMaterial color="#C2BDB2" roughness={0.9} />
-      </mesh>
-      <mesh position={[0.02, 0.19, -0.02]} scale={[0.5, 0.25, 0.5]}>
-        <sphereGeometry args={[0.11, 16, 12]} />
-        <meshStandardMaterial color="#7BA17A" roughness={0.9} />
+    <group ref={ref} position={[x, 0, z]} rotation={[0, lean * 1.2, 0]} scale={0.1} onClick={onPress}>
+      {CAIRN.map(([y, r, squash, color], i) => (
+        <mesh
+          key={i}
+          position={[(i % 2 === 0 ? 1 : -1) * 0.012 * (i + lean), y, 0]}
+          rotation={[0, 0, (i % 2 === 0 ? 1 : -1) * 0.08 * (1 + lean * 0.5)]}
+          scale={[1.15, squash, 1]}
+          castShadow
+          receiveShadow
+        >
+          <sphereGeometry args={[r, 20, 14]} />
+          <meshStandardMaterial color={color} roughness={0.9} />
+        </mesh>
+      ))}
+      {/* A soft patch of moss at the foot */}
+      <mesh position={[0.13, 0.015, 0.08]} scale={[1.3, 0.3, 1]}>
+        <sphereGeometry args={[0.07, 14, 10]} />
+        <meshStandardMaterial color="#9CC184" roughness={0.95} />
       </mesh>
     </group>
   );

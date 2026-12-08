@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'hawre-pwa-v1';
+const CACHE_VERSION = 'hawre-pwa-v2';
 const PRECACHE_URLS = [
   '/',
   '/manifest.webmanifest',
@@ -38,6 +38,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname === '/health') return;
+  // Development bundles change on every edit; never serve them from the cache.
+  if (url.pathname.endsWith('.bundle') || url.pathname.endsWith('.map')) return;
 
   // Navigation requests: network first with offline shell fallback
   if (request.mode === 'navigate') {

@@ -54,11 +54,12 @@ const KIND_BY_CATEGORY: Record<MemoryRecord['category'], ValleyObjectKind> = {
   note: 'lantern',
 };
 
-/** Where each kind of object may stand: a garden for trees, a path for stones, and so on. */
+/** Where each kind of object may stand: a garden for trees, a side path for stones, and so on. */
 const ZONES: Record<ValleyObjectKind, { x: [number, number]; z: [number, number] }> = {
   tree: { x: [-3.4, -1.2], z: [1.0, 3.0] },
   flowers: { x: [1.2, 3.4], z: [1.0, 3.0] },
-  stone: { x: [-0.9, 0.9], z: [2.2, 3.8] },
+  // A stepping-stone path at the front left, so stones never stand in front of the spirit.
+  stone: { x: [-2.7, -1.1], z: [3.1, 3.9] },
   lantern: { x: [-3.6, 3.6], z: [-0.2, 0.6] },
 };
 

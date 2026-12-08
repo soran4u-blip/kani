@@ -70,7 +70,18 @@ export default function App() {
       document.head.appendChild(style);
     }
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+      if (__DEV__) {
+        // In development the worker would serve the previous bundle, so edits
+        // only appeared a reload late. Remove it and its caches instead.
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+          .then(() => (typeof caches !== 'undefined' ? caches.keys() : []))
+          .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+          .catch(() => undefined);
+      } else {
+        navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+      }
     }
   }, []);
 
