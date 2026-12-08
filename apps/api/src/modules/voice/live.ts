@@ -180,39 +180,44 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
               : Promise.all([
                   repo().listMessages(convId, 8),
                   repo().listMemories(user.id, COMPANION.id),
-                ]).then(([recentMessages, existingMemories]) =>
-                  extractMemories({
+                ]).then(async ([recentMessages, existingMemories]) => {
+                  const extracted = await extractMemories({
                     userMessage: userText,
                     recentHistory: recentMessages
-                      .filter((message) => message.id !== userMessage.id && message.id !== assistantMessage?.id)
+                      .filter(
+                        (message) =>
+                          message.id !== userMessage.id && message.id !== assistantMessage?.id,
+                      )
                       .slice(-4),
                     existing: existingMemories,
                     language,
                     userName: latestUser.displayName,
                     characterName: companionNameFor(latestUser, language),
-                  }),
-                );
+                  });
+                  if (extracted.length > 0) {
+                    const savedAt = new Date().toISOString();
+                    await repo().createMemories(
+                      extracted.map((memory) => ({
+                        id: newId('mem'),
+                        userId: user.id,
+                        characterId: COMPANION.id,
+                        category: memory.category,
+                        content: memory.content,
+                        sourceMessageId: userMessage.id,
+                        isActive: true,
+                        createdAt: savedAt,
+                        updatedAt: savedAt,
+                      })),
+                    );
+                  }
+                }).catch((err) => {
+                  console.warn('[voice/live] Memory capture skipped:', err);
+                });
 
-            const [planRes, extractedMemories] = await Promise.all([planPromise, memoryPromise]);
+            const [planRes] = await Promise.all([planPromise, memoryPromise]);
             if (planRes.changed) {
               await repo().updateUser(user.id, { planItems: planRes.next });
               planUpdated = true;
-            }
-            if (extractedMemories.length > 0) {
-              const savedAt = new Date().toISOString();
-              await repo().createMemories(
-                extractedMemories.map((memory) => ({
-                  id: newId('mem'),
-                  userId: user.id,
-                  characterId: COMPANION.id,
-                  category: memory.category,
-                  content: memory.content,
-                  sourceMessageId: userMessage.id,
-                  isActive: true,
-                  createdAt: savedAt,
-                  updatedAt: savedAt,
-                })),
-              );
             }
           }
           if (!closed && clientWs.readyState === WebSocket.OPEN) {
