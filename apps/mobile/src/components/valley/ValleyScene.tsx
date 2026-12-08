@@ -154,7 +154,7 @@ function TeaHouse({ p, position }: { p: ValleyPalette; position: [number, number
       {/* Striped awning over the tea house door */}
       <mesh position={[0, 0.78, 0.72]} rotation={[0.45, 0, 0]}>
         <boxGeometry args={[1.3, 0.04, 0.5]} />
-        <meshStandardMaterial color="#8B1E3F" flatShading />
+        <meshStandardMaterial color="#2F6B5A" flatShading />
       </mesh>
       <mesh position={[0, 0.4, 0.51]}>
         <boxGeometry args={[0.7, 0.36, 0.02]} />

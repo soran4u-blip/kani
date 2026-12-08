@@ -48,7 +48,7 @@ function Well({ onPress }: { onPress?: Press }) {
       ))}
       <mesh position={[0, 0.86, 0]} rotation={[0, 0, 0]}>
         <coneGeometry args={[0.42, 0.25, 4]} />
-        <meshStandardMaterial color="#8B1E3F" flatShading />
+        <meshStandardMaterial color="#2F6B5A" flatShading />
       </mesh>
     </group>
   );

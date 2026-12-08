@@ -34,12 +34,12 @@ export function paletteFor(season: Season, time: TimeOfDay): ValleyPalette {
   return { ...SEASON[season], ...TIME[time] };
 }
 
-/** The glow of the spirit's core for each mood. */
+/** The glow of the spirit's core for each mood — warmer, friendlier palette. */
 export const MOOD_GLOW = {
-  idle: '#F2C14E',
-  speaking: '#FFD36E',
-  listening: '#6FD3C1',
-  celebrate: '#FF8FB1',
+  idle: '#F5C26B',      // soft gold
+  speaking: '#FFD98A',  // bright warm
+  listening: '#7ED9C4', // soft teal
+  celebrate: '#FF9BB5', // soft pink
 } as const;
 
 export type SpiritMood = keyof typeof MOOD_GLOW;

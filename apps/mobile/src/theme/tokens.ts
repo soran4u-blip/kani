@@ -1,15 +1,15 @@
 export const colors = {
-  bg: '#FAF6F0',
+  bg: '#F7F0E6',          // warm cream (matches world.backdropColor)
   surface: '#FFFFFF',
-  surfaceSoft: '#F3ECE1',
-  primary: '#8B1E3F', // Kurdish burgundy
-  secondary: '#1B5E4A', // Emerald green
-  gold: '#D9A441',
-  text: '#1F2421',
-  textMuted: '#636B66',
+  surfaceSoft: '#F0E9DE',
+  primary: '#2F6B5A',     // deep teal-green (matches new themeColor)
+  secondary: '#E8A87C',   // warm peach accent
+  gold: '#E0B35A',
+  text: '#1F2A25',
+  textMuted: '#5E6B64',
   border: '#E5DDD0',
   danger: '#B91C1C',
-  userBubble: '#8B1E3F',
+  userBubble: '#2F6B5A',
   aiBubble: '#FFFFFF',
 };
 
