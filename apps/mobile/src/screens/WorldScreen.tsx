@@ -9,6 +9,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import {
   COMPANION,
@@ -61,6 +62,7 @@ function useNow(): Date {
 }
 
 export function WorldScreen() {
+  const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const {
     screen,
     setScreen,
@@ -1151,7 +1153,13 @@ export function WorldScreen() {
 
       {/* CHAT MODE OVERLAY (Seamless over upper 3D Hawrê stage) */}
       {inChat && !talkMode && (
-        <View style={styles.chatOverlay} pointerEvents="box-none">
+        <View
+          style={[
+            styles.chatOverlay,
+            { top: viewportHeight < 720 ? '32%' : viewportWidth < 390 ? '36%' : '40%' },
+          ]}
+          pointerEvents="box-none"
+        >
           <View style={styles.chatSheet}>
             {(quotaError || (quota && quota.usedToday >= quota.dailyLimit)) && (
               <View style={[styles.quotaBanner, isRTL && styles.rowRtl]}>
@@ -1555,6 +1563,11 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: 'rgba(226, 216, 200, 0.85)',
+    shadowColor: '#1D332B',
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs + 2,
     gap: spacing.xs,
@@ -1903,6 +1916,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
     gap: 8,
+    shadowColor: '#1D332B',
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 7 },
+    elevation: 5,
   },
   thumbIconBtn: {
     width: 48,
