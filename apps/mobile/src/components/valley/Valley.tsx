@@ -32,6 +32,7 @@ interface ValleyProps {
   onDecorationPress?: (id: DecorationId) => void;
   onPropPress?: (id: ValleyPropId) => void;
   spiritPulseTick?: number;
+  relightTick?: number;
   vitality?: number;
   storyChapters?: number;
   getVoiceLevel?: () => number;

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   Image,
   KeyboardAvoidingView,
@@ -25,6 +26,9 @@ import {
   SPIRIT_TAP_LINES,
   VALLEY_PROPS,
   VALLEY_STRINGS,
+  Homecoming,
+  daysAwaySince,
+  homecomingFor,
   isNewroz,
   PlanItem,
   seasonFor,
@@ -149,6 +153,8 @@ export function WorldScreen() {
   const [voiceMode, setVoiceMode] = useState<VoiceState>('off');
   const [voiceTranscript, setVoiceTranscript] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [homecoming, setHomecoming] = useState<Homecoming | null>(null);
+  const [relightTick, setRelightTick] = useState(0);
   const [reportedId, setReportedId] = useState<string | null>(null);
   const [journalState, setJournalState] = useState<'idle' | 'writing'>('idle');
 
@@ -188,6 +194,34 @@ export function WorldScreen() {
     const t = setTimeout(() => setMoodOverride(null), 2600);
     return () => clearTimeout(t);
   }, [lastPlantedMemory]);
+
+  // Welcome the user back after a few days away, then remember this visit.
+  // Being away never costs anything: the valley only celebrates the return.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const key = `kac.lastValleyVisit.${userId}`;
+    let cancelled = false;
+    let hide: ReturnType<typeof setTimeout> | undefined;
+    let calm: ReturnType<typeof setTimeout> | undefined;
+    (async () => {
+      const last = await AsyncStorage.getItem(key).catch(() => null);
+      const visitNow = new Date();
+      await AsyncStorage.setItem(key, visitNow.toISOString()).catch(() => undefined);
+      const welcome = homecomingFor(daysAwaySince(last, visitNow), visitNow);
+      if (cancelled || !welcome) return;
+      setHomecoming(welcome);
+      setMoodOverride('celebrate');
+      calm = setTimeout(() => setMoodOverride(null), 2600);
+      if (welcome.relightLanterns) setRelightTick((n) => n + 1);
+      hide = setTimeout(() => setHomecoming(null), 9000);
+    })();
+    return () => {
+      cancelled = true;
+      if (hide) clearTimeout(hide);
+      if (calm) clearTimeout(calm);
+    };
+  }, [userId]);
 
   const flash = (text: string) => {
     setNotice(text);
@@ -446,6 +480,7 @@ export function WorldScreen() {
           decorations={today?.earned ?? []}
           placedProps={placedProps}
           spiritPulseTick={spiritPulseTick}
+          relightTick={relightTick}
           vitality={vitality}
           storyChapters={user?.storyChapter ?? today?.story?.unlockedCount ?? 0}
           getVoiceLevel={live.getVoiceLevel}
@@ -706,6 +741,23 @@ export function WorldScreen() {
       )}
 
       {/* Companion Floating Speech Bubble */}
+      {homecoming && !notice && (
+        <View style={styles.noticeWrap} pointerEvents="box-none">
+          <TouchableOpacity
+            style={styles.noticeCard}
+            activeOpacity={0.85}
+            onPress={() => setHomecoming(null)}
+            accessibilityRole="button"
+            accessibilityLabel={`${homecoming.greeting[language]} ${homecoming.activity[language]}`}
+            accessibilityHint={VALLEY_STRINGS.close[language]}
+          >
+            <Text style={[styles.noticeSpeaker, isRTL && styles.rtlText]}>{companionName}</Text>
+            <Text style={[styles.noticeText, isRTL && styles.rtlText]}>{homecoming.greeting[language]}</Text>
+            <Text style={[styles.noticeText, isRTL && styles.rtlText]}>{homecoming.activity[language]}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {notice && (
         <View style={styles.noticeWrap} pointerEvents="none">
           <View style={styles.noticeCard}>

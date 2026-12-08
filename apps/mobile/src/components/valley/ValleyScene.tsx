@@ -1,6 +1,6 @@
 import React, { MutableRefObject, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import type { Group, Mesh, PointLight } from 'three';
+import type { Group, Mesh, MeshStandardMaterial, PointLight } from 'three';
 import type {
   DecorationId,
   PlacedValleyProp,
@@ -44,6 +44,8 @@ export interface ValleySceneProps {
   onDecorationPress?: (id: DecorationId) => void;
   onPropPress?: (id: ValleyPropId) => void;
   spiritPulseTick?: number;
+  /** Goes up when the user returns after a long time: the lanterns light again one by one. */
+  relightTick?: number;
   vitality?: number;
   storyChapters?: number;
   getVoiceLevel?: () => number;
@@ -758,20 +760,39 @@ function Lantern({
   x,
   z,
   scale,
+  relightTick = 0,
   onPress,
 }: {
   p: ValleyPalette;
   x: number;
   z: number;
   scale: number;
+  relightTick?: number;
   onPress?: Press;
 }) {
   const ref = useRef<Group>(null);
+  const glass = useRef<MeshStandardMaterial>(null);
   const cur = useRef(0.1);
+  // 0..1 share of full glow; a relight starts dark and lights up, left to right.
+  const glow = useRef(1);
+  const relightWait = useRef(0);
+  useEffect(() => {
+    if (relightTick === 0) return;
+    glow.current = 0;
+    relightWait.current = 0.6 + (x + 4) * 0.25;
+  }, [relightTick, x]);
   useFrame((_, delta) => {
     if (!ref.current) return;
     cur.current += (scale - cur.current) * Math.min(1, delta * 5);
     ref.current.scale.setScalar(cur.current);
+    if (relightWait.current > 0) {
+      relightWait.current -= delta;
+    } else if (glow.current < 1) {
+      glow.current = Math.min(1, glow.current + delta * 0.8);
+    }
+    if (glass.current) {
+      glass.current.emissiveIntensity = (p.lightsOn ? 1.8 : 0.35) * (0.15 + 0.85 * glow.current);
+    }
   });
   return (
     <group ref={ref} position={[x, 0, z]} scale={0.1} onClick={onPress}>
@@ -786,6 +807,7 @@ function Lantern({
       <mesh position={[0.1, 0.48, 0]} castShadow>
         <boxGeometry args={[0.13, 0.18, 0.13]} />
         <meshStandardMaterial
+          ref={glass}
           color="#FFE18F"
           emissive="#F6A83A"
           emissiveIntensity={p.lightsOn ? 1.8 : 0.35}
@@ -968,6 +990,7 @@ export function ValleyScene({
   onDecorationPress,
   onPropPress,
   spiritPulseTick = 0,
+  relightTick = 0,
   vitality = 0,
   storyChapters = 0,
   getVoiceLevel,
@@ -1076,7 +1099,17 @@ export function ValleyScene({
                 />
               );
             case 'lantern':
-              return <Lantern key={o.memoryId} p={p} x={o.x} z={o.z} scale={0.82 + o.growth * 0.3} onPress={press} />;
+              return (
+                <Lantern
+                  key={o.memoryId}
+                  p={p}
+                  x={o.x}
+                  z={o.z}
+                  scale={0.82 + o.growth * 0.3}
+                  relightTick={relightTick}
+                  onPress={press}
+                />
+              );
           }
         })}
 
