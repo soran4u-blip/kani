@@ -1,7 +1,15 @@
 import React, { Component, ReactNode, useMemo, useRef } from 'react';
 import { PanResponder, Platform, StyleSheet, View } from 'react-native';
 import * as THREE from 'three';
-import type { DecorationId, Season, SpiritAccessoryId, TimeOfDay, ValleyObject } from '@kac/shared';
+import type {
+  DecorationId,
+  PlacedValleyProp,
+  Season,
+  SpiritAccessoryId,
+  SpiritColorId,
+  TimeOfDay,
+  ValleyObject,
+} from '@kac/shared';
 import { Canvas } from './r3f';
 import { ValleyScene, ValleyViewMode } from './ValleyScene';
 import type { SpiritMood } from './palette';
@@ -12,10 +20,12 @@ interface ValleyProps {
   newroz: boolean;
   mood: SpiritMood;
   accessory?: SpiritAccessoryId;
+  spiritColor?: SpiritColorId;
   mode?: ValleyViewMode;
   focusTarget?: [number, number, number] | null;
   objects: ValleyObject[];
   decorations?: DecorationId[];
+  placedProps?: PlacedValleyProp[];
   onSpiritPress?: () => void;
   onObjectPress?: (memoryId: string) => void;
   onDecorationPress?: (id: DecorationId) => void;

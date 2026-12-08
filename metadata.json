@@ -1,0 +1,6 @@
+{
+  "name": "Kurdish AI Companion (Hawrê)",
+  "description": "Sorani-first Kurdish AI companion with 3D mountain valley, persistent memory notebook, daily moments, and journal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

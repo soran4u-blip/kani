@@ -10,7 +10,7 @@ import {
 } from '@kac/shared';
 import { newId, repo } from '../../db/index.js';
 import { buildCharacterSystemPrompt } from '../ai/promptBuilder.js';
-import { generateCompanionReply } from '../ai/gateway.js';
+import { generateCompanionReply, ImageAttachment } from '../ai/gateway.js';
 import { extractMemories } from '../memory/extractor.js';
 import { recallMemories } from '../memory/recall.js';
 
@@ -33,9 +33,10 @@ export async function runExchange(params: {
   conversation: Conversation;
   user: UserProfile;
   content: string;
+  image?: ImageAttachment;
   language: SupportedLanguage;
 }): Promise<ExchangeResult> {
-  const { conversation, user, content, language } = params;
+  const { conversation, user, content, image, language } = params;
   const character = getCharacterById(conversation.characterId) ?? COMPANION;
 
   const [history, memories, profile] = await Promise.all([
@@ -51,6 +52,7 @@ export async function runExchange(params: {
     conversationId: conversation.id,
     role: 'user',
     content,
+    ...(image ? { imageDataUrl: `data:${image.mimeType};base64,${image.base64}` } : {}),
     createdAt: new Date().toISOString(),
   };
 
@@ -65,6 +67,7 @@ export async function runExchange(params: {
       }),
       history,
       userMessage: content,
+      userImage: image,
       character,
       language,
       userName: user.displayName,
@@ -73,7 +76,7 @@ export async function runExchange(params: {
     user.memoryPaused
       ? Promise.resolve([])
       : extractMemories({
-          userMessage: content,
+          userMessage: image ? `[Shared a photo] ${content}` : content,
           recentHistory: history.slice(-HISTORY_FOR_MEMORY),
           existing: memories,
           language,
@@ -118,6 +121,7 @@ export async function runExchange(params: {
       characterId: character.id,
       language,
       provider: result.providerUsed,
+      hasImage: Boolean(image),
       memoriesCreated: createdMemories.length,
     },
   });

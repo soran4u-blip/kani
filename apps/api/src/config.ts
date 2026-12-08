@@ -11,8 +11,18 @@ const envGeminiKey =
     : '';
 const aiProvider = (process.env.AI_PROVIDER || (envGeminiKey ? 'gemini' : 'mock')) as AIProvider;
 const aiApiKey = process.env.AI_API_KEY || (aiProvider === 'gemini' ? envGeminiKey : '');
+const rawAiModel = process.env.AI_MODEL || '';
 const aiModel =
-  process.env.AI_MODEL || (aiProvider === 'gemini' ? 'gemini-2.5-flash' : 'gpt-4o-mini');
+  aiProvider === 'gemini'
+    ? rawAiModel.startsWith('gemini-')
+      ? rawAiModel
+      : 'gemini-4-hydrogen'
+    : rawAiModel || 'gpt-4o-mini';
+const voiceProvider = (process.env.VOICE_PROVIDER || (envGeminiKey ? 'gemini' : 'none')) as
+  | 'none'
+  | 'mock'
+  | 'openai'
+  | 'gemini';
 
 export const config = {
   port: Number(process.env.PORT ?? 3000),
@@ -35,15 +45,19 @@ export const config = {
   },
   voice: {
     /**
-     * Speech-to-text and text-to-speech. `none` (default): the app speaks with the
-     * phone's own voice and hold-to-talk is off. `mock`: transcription returns a
-     * fixed sentence, for testing the flow. `openai`: OpenAI or a compatible API.
+     * Speech-to-text, text-to-speech, and Live API voice.
+     * `gemini`: uses GEMINI_API_KEY automatically (`gemini-3.5-transcribe`,
+     * `gemini-3.8-flash-lite-tts`, `gemini-4-live`).
      */
-    provider: (process.env.VOICE_PROVIDER ?? 'none') as 'none' | 'mock' | 'openai',
-    /** Falls back to AI_API_KEY when the chat provider is OpenAI too. */
+    provider: voiceProvider,
+    /** Falls back to GEMINI_API_KEY or AI_API_KEY when matching provider is active. */
     apiKey:
       process.env.VOICE_API_KEY ||
-      (process.env.AI_PROVIDER === 'openai' ? (process.env.AI_API_KEY ?? '') : ''),
+      (voiceProvider === 'gemini'
+        ? envGeminiKey || aiApiKey
+        : process.env.AI_PROVIDER === 'openai'
+          ? (process.env.AI_API_KEY ?? '')
+          : ''),
     baseUrl: (process.env.VOICE_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, ''),
     sttModel: process.env.VOICE_STT_MODEL || 'gpt-4o-transcribe',
     ttsModel: process.env.VOICE_TTS_MODEL || 'gpt-4o-mini-tts',

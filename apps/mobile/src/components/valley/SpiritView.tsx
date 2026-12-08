@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { SpiritAccessoryId } from '@kac/shared';
+import type { SpiritAccessoryId, SpiritColorId } from '@kac/shared';
 import { Canvas } from './r3f';
 import { MountainSpirit } from './MountainSpirit';
 import { SceneBoundary } from './Valley';
@@ -13,13 +13,14 @@ interface Props {
   size?: keyof typeof SIZES;
   mood?: SpiritMood;
   accessory?: SpiritAccessoryId;
+  spiritColor?: SpiritColorId;
 }
 
 /**
  * The 3D companion on its own, for screens other than the valley. Falls back to
  * the 2D avatar when the device cannot draw 3D.
  */
-export function SpiritView({ size = 'lg', mood = 'idle', accessory = 'none' }: Props) {
+export function SpiritView({ size = 'lg', mood = 'idle', accessory = 'none', spiritColor = 'sage' }: Props) {
   const box = SIZES[size];
   const camera =
     size === 'sm'
@@ -41,6 +42,7 @@ export function SpiritView({ size = 'lg', mood = 'idle', accessory = 'none' }: P
           <MountainSpirit
             mood={mood}
             accessory={accessory}
+            spiritColor={spiritColor}
             position={[0, size === 'sm' ? -0.97 : -0.75, 0]}
           />
         </Canvas>

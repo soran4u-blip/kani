@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
-import type { Group } from 'three';
-import type { DecorationId } from '@kac/shared';
+import type { Group, PointLight } from 'three';
+import type { DecorationId, PlacedValleyProp, ValleyPropId } from '@kac/shared';
+import { VALLEY_PROP_SLOTS } from '@kac/shared';
 import { useFrame } from './r3f';
 
 type Press = (e: { stopPropagation: () => void }) => void;
@@ -259,6 +260,186 @@ export function Decorations({
             }
           : undefined;
         return Part ? <Part key={id} onPress={press} /> : null;
+      })}
+    </group>
+  );
+}
+
+function CampfireProp() {
+  const flameRef = useRef<Group>(null);
+  const lightRef = useRef<PointLight>(null);
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    if (flameRef.current) {
+      flameRef.current.scale.set(1, 0.88 + Math.sin(t * 10) * 0.16, 1);
+    }
+    if (lightRef.current) {
+      lightRef.current.intensity = 1.1 + Math.sin(t * 11) * 0.25;
+    }
+  });
+  return (
+    <group>
+      {[0, 1, 2, 3, 4, 5].map((i) => {
+        const a = (i / 6) * Math.PI * 2;
+        return (
+          <mesh key={i} position={[Math.cos(a) * 0.2, 0.04, Math.sin(a) * 0.2]} castShadow>
+            <dodecahedronGeometry args={[0.065, 0]} />
+            <meshStandardMaterial color={STONE} flatShading roughness={0.92} />
+          </mesh>
+        );
+      })}
+      <mesh position={[0, 0.05, 0]} rotation={[0.2, 0.5, 1.35]} castShadow>
+        <cylinderGeometry args={[0.025, 0.03, 0.34, 6]} />
+        <meshStandardMaterial color={WOOD_DARK} roughness={0.9} />
+      </mesh>
+      <mesh position={[0, 0.05, 0]} rotation={[-0.2, -0.6, 1.35]} castShadow>
+        <cylinderGeometry args={[0.025, 0.03, 0.34, 6]} />
+        <meshStandardMaterial color={WOOD} roughness={0.9} />
+      </mesh>
+      <group ref={flameRef} position={[0, 0.16, 0]}>
+        <mesh>
+          <coneGeometry args={[0.085, 0.22, 6]} />
+          <meshStandardMaterial color="#FF9538" emissive="#FF6B18" emissiveIntensity={1.8} />
+        </mesh>
+        <pointLight ref={lightRef} position={[0, 0.12, 0]} color="#FFA84C" distance={2.2} intensity={1.1} />
+      </group>
+    </group>
+  );
+}
+
+function SamovarProp() {
+  const steamRef = useRef<Group>(null);
+  useFrame(({ clock }) => {
+    if (!steamRef.current) return;
+    const t = clock.getElapsedTime();
+    steamRef.current.children.forEach((c, i) => {
+      const cy = (t * 0.5 + i * 0.35) % 1;
+      c.position.y = cy * 0.28;
+      c.scale.setScalar(0.6 + cy * 0.7);
+    });
+  });
+  return (
+    <group>
+      <mesh position={[0, 0.04, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.22, 0.25, 0.08, 12]} />
+        <meshStandardMaterial color="#A88352" roughness={0.65} />
+      </mesh>
+      <mesh position={[0, 0.2, 0]} castShadow>
+        <cylinderGeometry args={[0.08, 0.1, 0.24, 12]} />
+        <meshStandardMaterial color="#C89B45" metalness={0.65} roughness={0.3} />
+      </mesh>
+      <mesh position={[0, 0.34, 0]} castShadow>
+        <sphereGeometry args={[0.095, 12, 10]} />
+        <meshStandardMaterial color="#D8AD54" metalness={0.65} roughness={0.28} />
+      </mesh>
+      <mesh position={[0, 0.45, 0]} castShadow>
+        <cylinderGeometry args={[0.04, 0.055, 0.09, 10]} />
+        <meshStandardMaterial color="#C89B45" metalness={0.65} roughness={0.3} />
+      </mesh>
+      <group ref={steamRef} position={[0, 0.52, 0]}>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i} position={[i === 1 ? 0.015 : -0.01, 0, 0]}>
+            <sphereGeometry args={[0.022, 6, 6]} />
+            <meshBasicMaterial color="#FFFFFF" transparent opacity={0.4} depthWrite={false} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+function PineGroveProp() {
+  return (
+    <group>
+      {[
+        [-0.14, 0, 0.92],
+        [0.16, 0.12, 0.75],
+      ].map(([x, z, s], idx) => (
+        <group key={idx} position={[x, 0, z]} scale={s}>
+          <mesh position={[0, 0.16, 0]} castShadow>
+            <cylinderGeometry args={[0.035, 0.05, 0.32, 6]} />
+            <meshStandardMaterial color={WOOD_DARK} roughness={0.9} />
+          </mesh>
+          <mesh position={[0, 0.42, 0]} castShadow>
+            <coneGeometry args={[0.24, 0.44, 7]} />
+            <meshStandardMaterial color="#3E7A56" flatShading roughness={0.85} />
+          </mesh>
+          <mesh position={[0, 0.65, 0]} castShadow>
+            <coneGeometry args={[0.17, 0.38, 7]} />
+            <meshStandardMaterial color="#4D8E66" flatShading roughness={0.85} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function FlowerRingProp() {
+  const colors = ['#E65F70', '#F4C95D', '#9B72CF', '#F6F1E7', '#F28F52', '#E65F70'];
+  return (
+    <group>
+      {colors.map((c, i) => {
+        const a = (i / colors.length) * Math.PI * 2;
+        return (
+          <group key={i} position={[Math.cos(a) * 0.22, 0, Math.sin(a) * 0.22]}>
+            <mesh position={[0, 0.08, 0]}>
+              <cylinderGeometry args={[0.01, 0.012, 0.16, 5]} />
+              <meshStandardMaterial color="#4F7D3A" />
+            </mesh>
+            <mesh position={[0, 0.17, 0]}>
+              <dodecahedronGeometry args={[0.048, 0]} />
+              <meshStandardMaterial color={c} roughness={0.6} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function StoneArchProp() {
+  return (
+    <group>
+      {[-0.14, 0.14].map((x) => (
+        <group key={x} position={[x, 0, 0]}>
+          <mesh position={[0, 0.09, 0]} castShadow receiveShadow>
+            <boxGeometry args={[0.13, 0.18, 0.13]} />
+            <meshStandardMaterial color="#9E978B" flatShading roughness={0.92} />
+          </mesh>
+          <mesh position={[0, 0.24, 0]} castShadow>
+            <boxGeometry args={[0.11, 0.14, 0.11]} />
+            <meshStandardMaterial color="#B5AEA2" flatShading roughness={0.9} />
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[0, 0.35, 0]} castShadow>
+        <boxGeometry args={[0.42, 0.08, 0.15]} />
+        <meshStandardMaterial color="#8F887C" flatShading roughness={0.92} />
+      </mesh>
+    </group>
+  );
+}
+
+const PROP_RENDERERS: Record<ValleyPropId, () => React.JSX.Element> = {
+  campfire: CampfireProp,
+  samovar: SamovarProp,
+  pine_grove: PineGroveProp,
+  flower_ring: FlowerRingProp,
+  stone_arch: StoneArchProp,
+};
+
+export function CustomValleyProps({ placed }: { placed: PlacedValleyProp[] }) {
+  return (
+    <group>
+      {placed.map((item) => {
+        const slotPos = VALLEY_PROP_SLOTS[item.slot % VALLEY_PROP_SLOTS.length] ?? [0, 2.8];
+        const Comp = PROP_RENDERERS[item.id];
+        if (!Comp) return null;
+        return (
+          <group key={item.id} position={[slotPos[0], 0, slotPos[1]]}>
+            <Comp />
+          </group>
+        );
       })}
     </group>
   );

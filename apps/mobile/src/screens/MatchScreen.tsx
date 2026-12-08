@@ -8,7 +8,7 @@ import { colors, radii, spacing } from '../theme/tokens';
 
 /** Shows the user's reading and the character it matched them with. */
 export function MatchScreen() {
-  const { language, isRTL, strings, user, memories, setScreen } = useApp();
+  const { language, isRTL, strings, user, memories, accessory, spiritColor, setScreen } = useApp();
   const archetype = isReadingArchetype(user?.readingArchetype)
     ? READING_ARCHETYPES[user.readingArchetype]
     : READING_ARCHETYPES.listener;
@@ -20,7 +20,7 @@ export function MatchScreen() {
       <TopBar onBack={() => setScreen('reading')} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
-          <SpiritView size="hero" mood="celebrate" />
+          <SpiritView size="hero" mood="celebrate" accessory={accessory} spiritColor={spiritColor} />
         </View>
 
         <Text style={styles.eyebrow}>{strings.matchEyebrow}</Text>

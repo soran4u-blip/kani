@@ -241,6 +241,138 @@ export function unlockedAccessories(stats: ValleyStats): SpiritAccessoryId[] {
   ).map((a) => a.id);
 }
 
+// --- Spirit Color Variants & Custom Valley Props (Tolan-style Shop) ---------
+
+export type SpiritColorId = 'sage' | 'sky' | 'rose' | 'amber' | 'lavender';
+
+export interface SpiritColorOption {
+  id: SpiritColorId;
+  name: LocalizedText;
+  body: string;
+  bodyShadow: string;
+  head: string;
+  mantle: string;
+  energyCost: number;
+}
+
+export const SPIRIT_COLORS: SpiritColorOption[] = [
+  {
+    id: 'sage',
+    name: { ckb: 'سەوزی چیا', en: 'Zagros Sage' },
+    body: '#A6C8AF',
+    bodyShadow: '#7BA386',
+    head: '#C5DCC9',
+    mantle: '#6E9A7A',
+    energyCost: 0,
+  },
+  {
+    id: 'sky',
+    name: { ckb: 'ئاسمانی ساف', en: 'Spring Mist' },
+    body: '#95BED4',
+    bodyShadow: '#6A93AC',
+    head: '#BED9E8',
+    mantle: '#527E9B',
+    energyCost: 20,
+  },
+  {
+    id: 'amber',
+    name: { ckb: 'زێڕینی خۆر', en: 'Sunstone Gold' },
+    body: '#DFBD7C',
+    bodyShadow: '#B59050',
+    head: '#F0D7A6',
+    mantle: '#9E7339',
+    energyCost: 30,
+  },
+  {
+    id: 'rose',
+    name: { ckb: 'گوڵی هەنار', en: 'Pomegranate Rose' },
+    body: '#D99FA3',
+    bodyShadow: '#AD7176',
+    head: '#EDC2C6',
+    mantle: '#9B5860',
+    energyCost: 45,
+  },
+  {
+    id: 'lavender',
+    name: { ckb: 'شەفەقی ئێوارە', en: 'Dusk Violet' },
+    body: '#B4A9D8',
+    bodyShadow: '#8579AD',
+    head: '#D2CBEB',
+    mantle: '#6B5E99',
+    energyCost: 60,
+  },
+];
+
+export function spiritColorFor(id?: SpiritColorId | string | null): SpiritColorOption {
+  return SPIRIT_COLORS.find((c) => c.id === id) ?? SPIRIT_COLORS[0];
+}
+
+export type ValleyPropId = 'campfire' | 'samovar' | 'pine_grove' | 'flower_ring' | 'stone_arch';
+
+export interface ValleyPropRule {
+  id: ValleyPropId;
+  name: LocalizedText;
+  energyCost: number;
+  defaultSlot: number;
+}
+
+export const VALLEY_PROPS: ValleyPropRule[] = [
+  {
+    id: 'flower_ring',
+    name: { ckb: 'بازنەی گوڵە کێوی', en: 'Wildflower Ring' },
+    energyCost: 15,
+    defaultSlot: 0,
+  },
+  {
+    id: 'samovar',
+    name: { ckb: 'سەماوەری چا', en: 'Brass Samovar' },
+    energyCost: 25,
+    defaultSlot: 1,
+  },
+  {
+    id: 'campfire',
+    name: { ckb: 'ئاگردانی گەرم', en: 'Warm Campfire' },
+    energyCost: 40,
+    defaultSlot: 2,
+  },
+  {
+    id: 'pine_grove',
+    name: { ckb: 'داری کاژ', en: 'Twin Pines' },
+    energyCost: 55,
+    defaultSlot: 3,
+  },
+  {
+    id: 'stone_arch',
+    name: { ckb: 'کێلی بەردین', en: 'Mountain Cairn' },
+    energyCost: 75,
+    defaultSlot: 4,
+  },
+];
+
+export const VALLEY_PROP_SLOTS: Array<[number, number]> = [
+  [-1.65, 2.35],
+  [1.65, 2.2],
+  [-2.35, 0.75],
+  [2.55, 0.55],
+  [0.0, 3.2],
+];
+
+export interface PlacedValleyProp {
+  id: ValleyPropId;
+  slot: number;
+}
+
+/** Sunstone energy earned from tending your valley across visits, memories, goals, and journals. */
+export function valleyEnergyFor(stats: ValleyStats): number {
+  return (
+    25 +
+    stats.memories * 10 +
+    stats.journalEntries * 20 +
+    stats.visitDays * 15 +
+    stats.goals * 15
+  );
+}
+
 // --- Screen text for these features --------------------------------------------
 
 export const COMPANION_STRINGS = {
@@ -304,6 +436,28 @@ export const COMPANION_STRINGS = {
   exitTalkMode: { ckb: 'نووسین', en: 'Chat' },
   thinking: { ckb: '{name} بیردەکاتەوە...', en: '{name} is thinking...' },
   resetCamera: { ckb: 'سەرەتا', en: 'Center' },
+  attachPhoto: { ckb: 'وێنەیەک بنێرە', en: 'Send photo' },
+  photoAttached: { ckb: 'وێنە ئامادەیە', en: 'Photo attached' },
+  removePhoto: { ckb: 'لابردنی وێنە', en: 'Remove photo' },
+  photoMessageFallback: { ckb: 'سەیری ئەم وێنەیە بکە!', en: 'Look at this photo!' },
+  liveCall: { ckb: 'پەیوەندی ڕاستەوخۆ', en: 'Live Call' },
+  endCall: { ckb: 'کۆتایی پەیوەندی', en: 'End Call' },
+  liveConnecting: { ckb: 'پەیوەندی دەبەسترێت...', en: 'Connecting live voice...' },
+  liveListening: { ckb: 'دەست بە قسەکردن بکە — {name} گوێت لێ دەگرێت', en: 'Speak naturally — {name} is listening' },
+  liveSpeaking: { ckb: '{name} قسە دەکات...', en: '{name} is speaking...' },
+  liveUnavailable: { ckb: 'پەیوەندی ڕاستەوخۆ تەنها لە وێبگەڕدا بەردەستە', en: 'Live call requires browser audio & Gemini key' },
+  vibeCard: { ckb: 'کارتی ئەمڕۆ', en: 'Vibe Card' },
+  vibeCardTitle: { ckb: 'کارتی ڕۆژانەی دۆڵەکە', en: 'Daily Valley Card' },
+  downloadCard: { ckb: 'داگرتنی وێنە', en: 'Download PNG' },
+  copyThought: { ckb: 'کۆپیکردنی وتە', en: 'Copy Thought' },
+  copied: { ckb: 'کۆپی کرا!', en: 'Copied!' },
+  energyLabel: { ckb: 'وزەی دۆڵ: {n}', en: 'Valley Energy: {n}' },
+  shopTabStyle: { ckb: 'ڕازاندنەوە', en: 'Accessories' },
+  shopTabColors: { ckb: 'ڕەنگەکان', en: 'Colors' },
+  shopTabProps: { ckb: 'دۆڵەکە', en: 'Valley Props' },
+  placeProp: { ckb: 'دابنێ', en: 'Place' },
+  removeProp: { ckb: 'لاببە', en: 'Remove' },
+  needEnergy: { ckb: 'پێویستی بە {n} وزەی دۆڵە', en: 'Requires {n} Valley Energy' },
 } satisfies Record<string, LocalizedText>;
 
 // --- Greeting and check-in text --------------------------------------------------

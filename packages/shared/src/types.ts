@@ -94,6 +94,7 @@ export interface ChatMessage {
   conversationId: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
+  imageDataUrl?: string;
   createdAt: string;
 }
 

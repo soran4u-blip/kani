@@ -91,6 +91,12 @@ conversationsRouter.get(
 
 const sendMessageSchema = z.object({
   content: z.string().trim().min(1).max(2000),
+  image: z
+    .object({
+      base64: z.string().min(16).max(4_500_000),
+      mimeType: z.string().regex(/^image\/(jpeg|jpg|png|webp|gif)$/i),
+    })
+    .optional(),
   language: z.enum(['ckb', 'en']).optional(),
 });
 
@@ -118,6 +124,7 @@ conversationsRouter.post(
       const result = await runExchange({
         ...owned,
         content: parsed.data.content,
+        image: parsed.data.image,
         language: parsed.data.language ?? owned.user.preferredLanguage,
       });
       res.status(201).json(result);
@@ -149,6 +156,7 @@ conversationsRouter.post(
       const result = await runExchange({
         ...owned,
         content: parsed.data.content,
+        image: parsed.data.image,
         language: parsed.data.language ?? owned.user.preferredLanguage,
       });
       for (const chunk of result.assistantMessage.content.split(/(\s+)/)) {

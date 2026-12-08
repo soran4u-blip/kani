@@ -1,10 +1,18 @@
 import React, { MutableRefObject, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Group, Mesh, PointLight } from 'three';
-import type { DecorationId, Season, SpiritAccessoryId, TimeOfDay, ValleyObject } from '@kac/shared';
+import type {
+  DecorationId,
+  PlacedValleyProp,
+  Season,
+  SpiritAccessoryId,
+  SpiritColorId,
+  TimeOfDay,
+  ValleyObject,
+} from '@kac/shared';
 import { useFrame, useThree } from './r3f';
 import { MountainSpirit } from './MountainSpirit';
-import { Decorations } from './Decorations';
+import { CustomValleyProps, Decorations } from './Decorations';
 import { paletteFor, SpiritMood, ValleyPalette } from './palette';
 
 export type ValleyViewMode = 'world' | 'chat' | 'talk';
@@ -15,10 +23,13 @@ export interface ValleySceneProps {
   newroz: boolean;
   mood: SpiritMood;
   accessory?: SpiritAccessoryId;
+  spiritColor?: SpiritColorId;
   mode?: ValleyViewMode;
   objects: ValleyObject[];
   /** Earned decorations to place in the valley. */
   decorations?: DecorationId[];
+  /** Custom shop props placed by the user. */
+  placedProps?: PlacedValleyProp[];
   /** Target rotation of the valley around its centre, in radians (set by dragging). */
   rotation: MutableRefObject<number>;
   /** Target vertical tilt offset, in radians. */
@@ -693,9 +704,11 @@ export function ValleyScene({
   newroz,
   mood,
   accessory = 'none',
+  spiritColor = 'sage',
   mode = 'world',
   objects,
   decorations = [],
+  placedProps = [],
   rotation,
   pitch,
   zoom,
@@ -774,6 +787,7 @@ export function ValleyScene({
         ))}
         {newroz && <NewrozFires />}
         <Decorations earned={decorations} onPress={onDecorationPress} />
+        <CustomValleyProps placed={placedProps} />
 
         {objects.map((o) => {
           const press = pressHandler(onObjectPress ? () => onObjectPress(o.memoryId) : undefined);
@@ -811,6 +825,7 @@ export function ValleyScene({
         <MountainSpirit
           mood={mood}
           accessory={accessory}
+          spiritColor={spiritColor}
           position={[0, 0, 1.2]}
           onPress={onSpiritPress}
         />

@@ -3,13 +3,18 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ChatMessage,
+  COMPANION_STRINGS,
   Conversation,
   JournalEntry,
   MemoryRecord,
+  PlacedValleyProp,
   ReadingAnswers,
   SpiritAccessoryId,
+  SpiritColorId,
   SupportedLanguage,
   COMPANION,
+  VALLEY_PROPS,
+  ValleyPropId,
   scoreReading,
   UI_STRINGS,
   UIStrings,
@@ -37,6 +42,8 @@ const STORAGE_KEYS = {
   user: 'kac.user',
   speakReplies: 'kac.speakReplies',
   accessory: 'kac.accessory',
+  spiritColor: 'kac.spiritColor',
+  placedProps: 'kac.placedProps',
 } as const;
 
 async function saveSession(token: string, user: UserProfile) {
@@ -102,6 +109,10 @@ interface AppContextValue {
   clearLastPlantedMemory: () => void;
   accessory: SpiritAccessoryId;
   setAccessory: (id: SpiritAccessoryId) => void;
+  spiritColor: SpiritColorId;
+  setSpiritColor: (id: SpiritColorId) => void;
+  placedProps: PlacedValleyProp[];
+  toggleValleyProp: (id: ValleyPropId) => void;
   registerUser: (displayName: string) => Promise<void>;
   /** Saves the reading answers and moves on to the match. False if saving failed. */
   submitReading: (answers: ReadingAnswers) => Promise<boolean>;
@@ -133,7 +144,10 @@ interface AppContextValue {
   /** Speaks text in the chosen voice (server voice when available, else the phone's). */
   speak: (text: string, voiceId?: string) => void;
   openChat: () => Promise<void>;
-  sendChatMessage: (text: string) => Promise<void>;
+  sendChatMessage: (
+    text: string,
+    image?: { base64: string; mimeType: string; dataUrl: string },
+  ) => Promise<void>;
   loadMemories: () => Promise<void>;
   addMemory: (content: string) => Promise<void>;
   updateMemory: (id: string, content: string) => Promise<void>;
@@ -156,6 +170,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [sendingMessage, setSendingMessage] = useState(false);
   const [lastPlantedMemory, setLastPlantedMemory] = useState<MemoryRecord | null>(null);
   const [accessory, setAccessoryState] = useState<SpiritAccessoryId>('none');
+  const [spiritColor, setSpiritColorState] = useState<SpiritColorId>('sage');
+  const [placedProps, setPlacedProps] = useState<PlacedValleyProp[]>([]);
   const [today, setToday] = useState<TodayResponse | null>(null);
   const [journal, setJournal] = useState<JournalEntry[]>([]);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus | null>(null);
@@ -182,14 +198,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const [[, savedToken], [, savedUser], [, savedSpeak], [, savedAccessory]] = await AsyncStorage.multiGet([
-          STORAGE_KEYS.token,
-          STORAGE_KEYS.user,
-          STORAGE_KEYS.speakReplies,
-          STORAGE_KEYS.accessory,
-        ]);
+        const [[, savedToken], [, savedUser], [, savedSpeak], [, savedAccessory], [, savedColor], [, savedProps]] =
+          await AsyncStorage.multiGet([
+            STORAGE_KEYS.token,
+            STORAGE_KEYS.user,
+            STORAGE_KEYS.speakReplies,
+            STORAGE_KEYS.accessory,
+            STORAGE_KEYS.spiritColor,
+            STORAGE_KEYS.placedProps,
+          ]);
         if (savedSpeak === '1') setSpeakReplies(true);
         if (savedAccessory) setAccessoryState(savedAccessory as SpiritAccessoryId);
+        if (savedColor) setSpiritColorState(savedColor as SpiritColorId);
+        if (savedProps) {
+          try {
+            const parsed = JSON.parse(savedProps) as PlacedValleyProp[];
+            if (Array.isArray(parsed)) setPlacedProps(parsed);
+          } catch {
+            // ignore corrupt cache
+          }
+        }
         if (!savedToken) return;
 
         let restored: UserProfile | null = null;
@@ -512,10 +540,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(STORAGE_KEYS.accessory, id).catch(() => undefined);
   };
 
+  const setSpiritColor = (id: SpiritColorId) => {
+    setSpiritColorState(id);
+    AsyncStorage.setItem(STORAGE_KEYS.spiritColor, id).catch(() => undefined);
+  };
+
+  const toggleValleyProp = (id: ValleyPropId) => {
+    setPlacedProps((prev) => {
+      const exists = prev.some((p) => p.id === id);
+      const rule = VALLEY_PROPS.find((r) => r.id === id);
+      const next = exists
+        ? prev.filter((p) => p.id !== id)
+        : [...prev, { id, slot: rule?.defaultSlot ?? prev.length % 5 }];
+      AsyncStorage.setItem(STORAGE_KEYS.placedProps, JSON.stringify(next)).catch(() => undefined);
+      return next;
+    });
+  };
+
   const clearLastPlantedMemory = () => setLastPlantedMemory(null);
 
-  const sendChatMessage = async (text: string) => {
-    const trimmed = text.trim();
+  const sendChatMessage = async (
+    text: string,
+    image?: { base64: string; mimeType: string; dataUrl: string },
+  ) => {
+    const trimmed = text.trim() || (image ? COMPANION_STRINGS.photoMessageFallback[language] : '');
     if (!trimmed) return;
 
     const conv = conversationRef.current;
@@ -523,8 +571,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       if (token && conv) {
         try {
-          const res = await api.sendMessage(token, conv.id, trimmed, language);
-          setMessages((prev) => [...prev, res.userMessage, res.assistantMessage]);
+          const res = await api.sendMessage(
+            token,
+            conv.id,
+            trimmed,
+            language,
+            image ? { base64: image.base64, mimeType: image.mimeType } : undefined,
+          );
+          const userMsgWithImage = image
+            ? { ...res.userMessage, imageDataUrl: image.dataUrl }
+            : res.userMessage;
+          setMessages((prev) => [...prev, userMsgWithImage, res.assistantMessage]);
           if (res.createdMemories?.length) {
             setMemories((prev) => [...res.createdMemories, ...prev]);
             setLastPlantedMemory(res.createdMemories[0]);
@@ -542,6 +599,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         conversationId: 'local_conv',
         role: 'user',
         content: trimmed,
+        ...(image ? { imageDataUrl: image.dataUrl } : {}),
         createdAt: now,
       };
       const replyText =
@@ -667,6 +725,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       clearLastPlantedMemory,
       accessory,
       setAccessory,
+      spiritColor,
+      setSpiritColor,
+      placedProps,
+      toggleValleyProp,
       registerUser,
       submitReading,
       completeOnboarding,
@@ -701,6 +763,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       sendingMessage,
       lastPlantedMemory,
       accessory,
+      spiritColor,
+      placedProps,
       booting,
       screen,
       language,

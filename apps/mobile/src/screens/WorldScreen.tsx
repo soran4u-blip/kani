@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -15,21 +16,28 @@ import {
   DECORATION_RULES,
   DecorationId,
   SPIRIT_ACCESSORIES,
+  SPIRIT_COLORS,
+  VALLEY_PROPS,
   VALLEY_STRINGS,
   isNewroz,
   seasonFor,
   timeOfDayFor,
   unlockedAccessories,
+  valleyEnergyFor,
   valleyObjectsFor,
 } from '@kac/shared';
 import { CompanionAvatar } from '../components/CompanionAvatar';
+import { VibeCardModal } from '../components/VibeCardModal';
 import { Valley } from '../components/valley/Valley';
 import type { SpiritMood } from '../components/valley/palette';
 import { useApp } from '../context/AppContext';
+import { useLiveVoice } from '../services/liveVoice';
+import { PickedPhoto, pickCompressedPhoto } from '../services/photo';
 import { useHoldToTalk } from '../services/voice';
 import { colors, radii, spacing } from '../theme/tokens';
 
 type VoiceState = 'off' | 'recording' | 'transcribing' | 'review';
+type ShopTab = 'style' | 'colors' | 'props';
 
 function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
@@ -44,6 +52,8 @@ export function WorldScreen() {
   const {
     screen,
     setScreen,
+    token,
+    user,
     language,
     isRTL,
     strings,
@@ -60,6 +70,10 @@ export function WorldScreen() {
     companionName,
     accessory,
     setAccessory,
+    spiritColor,
+    setSpiritColor,
+    placedProps,
+    toggleValleyProp,
     today,
     loadToday,
     loadJournal,
@@ -73,14 +87,19 @@ export function WorldScreen() {
 
   const now = useNow();
   const hold = useHoldToTalk();
+  const live = useLiveVoice({ token, language });
+  const { stop: stopLive } = live;
   const scrollRef = useRef<ScrollView>(null);
 
   const [quickText, setQuickText] = useState('');
   const [draft, setDraft] = useState('');
+  const [pendingPhoto, setPendingPhoto] = useState<PickedPhoto | null>(null);
   const [moodOverride, setMoodOverride] = useState<SpiritMood | null>(null);
   const [openMemoryId, setOpenMemoryId] = useState<string | null>(null);
   const [openDecoration, setOpenDecoration] = useState<DecorationId | null>(null);
   const [showStyleDrawer, setShowStyleDrawer] = useState(false);
+  const [shopTab, setShopTab] = useState<ShopTab>('style');
+  const [showVibeCard, setShowVibeCard] = useState(false);
   const [hideDailyCard, setHideDailyCard] = useState(false);
   const [talkMode, setTalkMode] = useState(false);
   const [voiceMode, setVoiceMode] = useState<VoiceState>('off');
@@ -102,8 +121,15 @@ export function WorldScreen() {
   useEffect(() => {
     if (!inChat) {
       setTalkMode(false);
+      stopLive();
     }
-  }, [inChat]);
+  }, [inChat, stopLive]);
+
+  useEffect(() => {
+    if (!talkMode) {
+      stopLive();
+    }
+  }, [talkMode, stopLive]);
 
   useEffect(() => {
     if (inChat && !talkMode) {
@@ -129,38 +155,42 @@ export function WorldScreen() {
   const newroz = isNewroz(now);
   const darkSky = time === 'night';
 
+  const stats = useMemo(
+    () =>
+      today?.stats ?? {
+        journalEntries: 0,
+        visitDays: 1,
+        goals: memories.filter((m) => m.isActive && m.category === 'goal').length,
+        memories: memories.filter((m) => m.isActive).length,
+      },
+    [today?.stats, memories],
+  );
+  const valleyEnergy = useMemo(() => valleyEnergyFor(stats), [stats]);
   const objects = useMemo(() => valleyObjectsFor(memories, now), [memories, now]);
   const openMemory = objects.find((o) => o.memoryId === openMemoryId);
   const decorationRule = DECORATION_RULES.find((r) => r.id === openDecoration);
   const next = today?.next;
 
-  const unlockedSet = useMemo(
-    () =>
-      new Set(
-        unlockedAccessories(
-          today?.stats ?? {
-            journalEntries: 0,
-            visitDays: 1,
-            goals: memories.filter((m) => m.isActive && m.category === 'goal').length,
-            memories: memories.filter((m) => m.isActive).length,
-          },
-        ),
-      ),
-    [today?.stats, memories],
-  );
+  const unlockedSet = useMemo(() => new Set(unlockedAccessories(stats)), [stats]);
 
   const spiritMood: SpiritMood =
-    voiceMode === 'recording' || voiceMode === 'transcribing'
-      ? 'listening'
-      : sendingMessage
-        ? 'thinking'
-        : speaking
-          ? 'speaking'
-          : moodOverride
-            ? moodOverride
-            : darkSky && !inChat
-              ? 'sleepy'
-              : 'idle';
+    live.state === 'speaking'
+      ? 'speaking'
+      : live.state === 'listening'
+        ? 'listening'
+        : live.state === 'connecting'
+          ? 'thinking'
+          : voiceMode === 'recording' || voiceMode === 'transcribing'
+            ? 'listening'
+            : sendingMessage
+              ? 'thinking'
+              : speaking
+                ? 'speaking'
+                : moodOverride
+                  ? moodOverride
+                  : darkSky && !inChat
+                    ? 'sleepy'
+                    : 'idle';
 
   const focusTarget: [number, number, number] | null = openMemory
     ? [openMemory.x, 0.3, openMemory.z]
@@ -178,21 +208,34 @@ export function WorldScreen() {
     await openChat();
   };
 
+  const handlePickPhoto = async () => {
+    const picked = await pickCompressedPhoto();
+    if (!picked) return;
+    setPendingPhoto(picked);
+    if (!inChat) {
+      await handleOpenChat(false);
+    }
+  };
+
   const handleQuickSend = async () => {
     const trimmed = quickText.trim();
-    if (!trimmed) return;
+    if (!trimmed && !pendingPhoto) return;
+    const photo = pendingPhoto;
     setQuickText('');
+    setPendingPhoto(null);
     setTalkMode(false);
     await openChat();
-    await sendChatMessage(trimmed);
+    await sendChatMessage(trimmed, photo ?? undefined);
   };
 
   const handleChatSend = async (textOverride?: string) => {
     const content = (textOverride ?? draft.trim()).trim();
-    if (!content || sendingMessage) return;
+    const photo = textOverride ? null : pendingPhoto;
+    if ((!content && !photo) || sendingMessage) return;
     setDraft('');
+    if (!textOverride) setPendingPhoto(null);
     setVoiceTranscript('');
-    await sendChatMessage(content);
+    await sendChatMessage(content, photo ?? undefined);
   };
 
   const handleDailyActivity = async () => {
@@ -220,6 +263,20 @@ export function WorldScreen() {
   };
 
   const canTalk = Boolean(voiceStatus?.canTranscribe);
+  const canLiveCall = Platform.OS === 'web' && Boolean(voiceStatus?.canLive);
+
+  const handleToggleLiveCall = async () => {
+    if (live.active) {
+      live.stop();
+      return;
+    }
+    if (!canLiveCall) {
+      flash(s.liveUnavailable[language]);
+      return;
+    }
+    const ok = await live.start();
+    if (!ok) flash(s.micDenied[language]);
+  };
 
   const handlePressIn = async () => {
     if (!canTalk) {
@@ -278,10 +335,12 @@ export function WorldScreen() {
           newroz={newroz}
           mood={spiritMood}
           accessory={accessory}
+          spiritColor={spiritColor}
           mode={viewMode}
           focusTarget={focusTarget}
           objects={objects}
           decorations={today?.earned ?? []}
+          placedProps={placedProps}
           onSpiritPress={() => {
             if (!inChat) void handleOpenChat(false);
           }}
@@ -322,6 +381,7 @@ export function WorldScreen() {
               <TouchableOpacity
                 style={styles.navBtn}
                 onPress={() => {
+                  live.stop();
                   setTalkMode(false);
                   setScreen('world');
                 }}
@@ -370,6 +430,11 @@ export function WorldScreen() {
                 >
                   <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
                     {s.accessoriesTitle[language].replace('{name}', '').trim()}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.navLink} onPress={() => setShowVibeCard(true)}>
+                  <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
+                    {s.vibeCard[language]}
                   </Text>
                 </TouchableOpacity>
               </>
@@ -453,58 +518,173 @@ export function WorldScreen() {
               </View>
             )}
 
-            {/* Accessory & Style drawer */}
+            {/* 3-Tab Style, Spirit Colors & Valley Props Shop Drawer */}
             {showStyleDrawer && (
               <View style={styles.floatCard}>
                 <View style={[styles.cardActions, isRTL && styles.rowRtl]}>
                   <Text style={[styles.cardEyebrow, isRTL && styles.rtlText]}>
-                    {s.accessoriesTitle[language].replace('{name}', companionName)}
+                    {s.accessoriesTitle[language].replace('{name}', companionName)} ·{' '}
+                    {s.energyLabel[language].replace('{n}', String(valleyEnergy))}
                   </Text>
                   <TouchableOpacity onPress={() => setScreen('voice')}>
                     <Text style={styles.cardActionPrimary}>{s.settingsLink[language]}</Text>
                   </TouchableOpacity>
                 </View>
-                <View style={[styles.accessoryRow, isRTL && styles.rowRtl]}>
-                  {SPIRIT_ACCESSORIES.map((item) => {
-                    const isUnlocked = unlockedSet.has(item.id);
-                    const isActive = accessory === item.id;
-                    return (
-                      <TouchableOpacity
-                        key={item.id}
-                        style={[
-                          styles.accessoryItem,
-                          isActive && styles.accessoryItemActive,
-                          !isUnlocked && styles.accessoryItemLocked,
-                        ]}
-                        onPress={() => {
-                          if (isUnlocked) setAccessory(item.id);
-                          else {
-                            flash(
-                              s.accessoryLocked[language].replace(
-                                '{how}',
-                                item.howUnlocked[language],
-                              ),
-                            );
-                          }
-                        }}
+
+                <View style={[styles.shopTabs, isRTL && styles.rowRtl]}>
+                  {(
+                    [
+                      ['style', s.shopTabStyle[language]],
+                      ['colors', s.shopTabColors[language]],
+                      ['props', s.shopTabProps[language]],
+                    ] as Array<[ShopTab, string]>
+                  ).map(([id, label]) => (
+                    <TouchableOpacity
+                      key={id}
+                      style={[styles.shopTab, shopTab === id && styles.shopTabActive]}
+                      onPress={() => setShopTab(id)}
+                    >
+                      <Text
+                        style={[styles.shopTabText, shopTab === id && styles.shopTabTextActive]}
                       >
-                        <Text
-                          style={[
-                            styles.accessoryName,
-                            isActive && styles.accessoryNameActive,
-                          ]}
-                        >
-                          {item.name[language]}
-                        </Text>
-                        {!isUnlocked && (
-                          <Text style={styles.accessoryUnlock}>
-                            {item.howUnlocked[language]}
-                          </Text>
-                        )}
-                      </TouchableOpacity>
-                    );
-                  })}
+                        {label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
                 </View>
+
+                {shopTab === 'style' && (
+                  <View style={[styles.accessoryRow, isRTL && styles.rowRtl]}>
+                    {SPIRIT_ACCESSORIES.map((item) => {
+                      const isUnlocked = unlockedSet.has(item.id);
+                      const isActive = accessory === item.id;
+                      return (
+                        <TouchableOpacity
+                          key={item.id}
+                          style={[
+                            styles.accessoryItem,
+                            isActive && styles.accessoryItemActive,
+                            !isUnlocked && styles.accessoryItemLocked,
+                          ]}
+                          onPress={() => {
+                            if (isUnlocked) setAccessory(item.id);
+                            else {
+                              flash(
+                                s.accessoryLocked[language].replace(
+                                  '{how}',
+                                  item.howUnlocked[language],
+                                ),
+                              );
+                            }
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.accessoryName,
+                              isActive && styles.accessoryNameActive,
+                            ]}
+                          >
+                            {item.name[language]}
+                          </Text>
+                          {!isUnlocked && (
+                            <Text style={styles.accessoryUnlock}>
+                              {item.howUnlocked[language]}
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+
+                {shopTab === 'colors' && (
+                  <View style={[styles.accessoryRow, isRTL && styles.rowRtl]}>
+                    {SPIRIT_COLORS.map((item) => {
+                      const isUnlocked = valleyEnergy >= item.energyCost;
+                      const isActive = spiritColor === item.id;
+                      return (
+                        <TouchableOpacity
+                          key={item.id}
+                          style={[
+                            styles.accessoryItem,
+                            styles.colorItem,
+                            isActive && styles.accessoryItemActive,
+                            !isUnlocked && styles.accessoryItemLocked,
+                          ]}
+                          onPress={() => {
+                            if (isUnlocked) setSpiritColor(item.id);
+                            else {
+                              flash(
+                                s.needEnergy[language].replace('{n}', String(item.energyCost)),
+                              );
+                            }
+                          }}
+                        >
+                          <View style={[styles.colorSwatch, { backgroundColor: item.body }]} />
+                          <View>
+                            <Text
+                              style={[
+                                styles.accessoryName,
+                                isActive && styles.accessoryNameActive,
+                              ]}
+                            >
+                              {item.name[language]}
+                            </Text>
+                            {!isUnlocked && (
+                              <Text style={styles.accessoryUnlock}>
+                                {item.energyCost} ⚡
+                              </Text>
+                            )}
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+
+                {shopTab === 'props' && (
+                  <View style={[styles.accessoryRow, isRTL && styles.rowRtl]}>
+                    {VALLEY_PROPS.map((prop) => {
+                      const isUnlocked = valleyEnergy >= prop.energyCost;
+                      const isPlaced = placedProps.some((p) => p.id === prop.id);
+                      return (
+                        <TouchableOpacity
+                          key={prop.id}
+                          style={[
+                            styles.accessoryItem,
+                            isPlaced && styles.accessoryItemActive,
+                            !isUnlocked && styles.accessoryItemLocked,
+                          ]}
+                          onPress={() => {
+                            if (isUnlocked) toggleValleyProp(prop.id);
+                            else {
+                              flash(
+                                s.needEnergy[language].replace('{n}', String(prop.energyCost)),
+                              );
+                            }
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.accessoryName,
+                              isPlaced && styles.accessoryNameActive,
+                            ]}
+                          >
+                            {prop.name[language]}
+                          </Text>
+                          <Text style={styles.accessoryUnlock}>
+                            {!isUnlocked
+                              ? `${prop.energyCost} ⚡`
+                              : isPlaced
+                                ? s.removeProp[language]
+                                : s.placeProp[language]}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+
                 <View style={[styles.cardActions, isRTL && styles.rowRtl]}>
                   <View />
                   <TouchableOpacity onPress={() => setShowStyleDrawer(false)}>
@@ -545,15 +725,26 @@ export function WorldScreen() {
             {/* Bottom Valley Dock */}
             <View style={styles.bottomDock}>
               {next && (
-                <Text style={[styles.nextProgress, darkSky && styles.metaOnDark, isRTL && styles.rtlText]}>
+                <Text
+                  style={[styles.nextProgress, darkSky && styles.metaOnDark, isRTL && styles.rtlText]}
+                >
                   {s.nextDecoration[language].replace('{item}', next.rule.name[language])} ·{' '}
                   {next.rule.howEarned[language]} ({next.have}/{next.rule.needed})
                 </Text>
               )}
 
               <View style={[styles.composerBar, isRTL && styles.rowRtl]}>
+                {Platform.OS === 'web' && (
+                  <TouchableOpacity
+                    style={styles.iconCircle}
+                    onPress={() => void handlePickPhoto()}
+                    accessibilityLabel={s.attachPhoto[language]}
+                  >
+                    <Text style={styles.iconCircleText}>📷</Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity
-                  style={[styles.iconCircle, !canTalk && styles.iconCircleMuted]}
+                  style={[styles.iconCircle, !canTalk && !canLiveCall && styles.iconCircleMuted]}
                   onPress={() => void handleOpenChat(true)}
                   accessibilityLabel={s.talkMode[language]}
                 >
@@ -632,6 +823,13 @@ export function WorldScreen() {
                           : styles.alignStart,
                     ]}
                   >
+                    {msg.imageDataUrl && (
+                      <Image
+                        source={{ uri: msg.imageDataUrl }}
+                        style={styles.chatImage}
+                        resizeMode="cover"
+                      />
+                    )}
                     <Text
                       style={[
                         styles.bubbleText,
@@ -691,6 +889,16 @@ export function WorldScreen() {
               )}
             </ScrollView>
 
+            {pendingPhoto && (
+              <View style={[styles.photoPreviewBar, isRTL && styles.rowRtl]}>
+                <Image source={{ uri: pendingPhoto.dataUrl }} style={styles.photoThumb} />
+                <Text style={styles.photoPreviewText}>{s.photoAttached[language]}</Text>
+                <TouchableOpacity onPress={() => setPendingPhoto(null)}>
+                  <Text style={styles.cardActionMuted}>{s.removePhoto[language]}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             {voiceMode === 'review' && (
               <View style={styles.voiceReview}>
                 <Text style={[styles.cardEyebrow, isRTL && styles.rtlText]}>
@@ -726,6 +934,15 @@ export function WorldScreen() {
             )}
 
             <View style={[styles.composerBar, isRTL && styles.rowRtl]}>
+              {Platform.OS === 'web' && (
+                <TouchableOpacity
+                  style={styles.iconCircle}
+                  onPress={() => void handlePickPhoto()}
+                  accessibilityLabel={s.attachPhoto[language]}
+                >
+                  <Text style={styles.iconCircleText}>📷</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity
                 style={[
                   styles.iconCircle,
@@ -759,9 +976,9 @@ export function WorldScreen() {
               <TouchableOpacity
                 style={[
                   styles.sendPill,
-                  (!draft.trim() || sendingMessage) && styles.sendDisabled,
+                  ((!draft.trim() && !pendingPhoto) || sendingMessage) && styles.sendDisabled,
                 ]}
-                disabled={!draft.trim() || sendingMessage}
+                disabled={(!draft.trim() && !pendingPhoto) || sendingMessage}
                 onPress={() => void handleChatSend()}
               >
                 <Text style={styles.sendPillText}>{strings.chatSend}</Text>
@@ -771,14 +988,24 @@ export function WorldScreen() {
         </View>
       )}
 
-      {/* AMBIENT VOICE / TALK MODE OVERLAY */}
+      {/* AMBIENT VOICE / LIVE CALL TALK MODE OVERLAY */}
       {inChat && talkMode && (
         <View style={styles.talkOverlay} pointerEvents="box-none">
           <View style={styles.talkPanel}>
-            {lastAssistantMsg && (
+            {(live.active ? live.assistantTranscript || live.userTranscript : lastAssistantMsg?.content) && (
               <View style={styles.talkCaptionCard}>
+                {live.active && live.userTranscript ? (
+                  <Text style={[styles.liveUserCaption, isRTL && styles.rtlText]}>
+                    {live.userTranscript}
+                  </Text>
+                ) : null}
                 <Text style={[styles.talkCaption, isRTL && styles.rtlText]}>
-                  {lastAssistantMsg.content}
+                  {live.active
+                    ? live.assistantTranscript ||
+                      (live.state === 'connecting'
+                        ? s.liveConnecting[language]
+                        : s.liveListening[language].replace('{name}', companionName))
+                    : lastAssistantMsg?.content}
                 </Text>
               </View>
             )}
@@ -808,37 +1035,69 @@ export function WorldScreen() {
               </View>
             ) : (
               <View style={styles.talkControls}>
-                <TouchableOpacity
-                  style={[
-                    styles.talkOrb,
-                    voiceMode === 'recording' && styles.talkOrbActive,
-                    !canTalk && styles.iconCircleMuted,
-                  ]}
-                  onPressIn={handlePressIn}
-                  onPressOut={handlePressOut}
-                >
-                  <Text style={styles.talkOrbIcon}>
-                    {voiceMode === 'recording'
-                      ? '👂'
-                      : sendingMessage
-                        ? '✨'
-                        : '🎙️'}
-                  </Text>
-                </TouchableOpacity>
+                <View style={styles.talkBtnRow}>
+                  {canLiveCall && (
+                    <TouchableOpacity
+                      style={[styles.liveBtn, live.active && styles.liveBtnActive]}
+                      onPress={() => void handleToggleLiveCall()}
+                    >
+                      <Text style={styles.liveBtnText}>
+                        {live.active ? s.endCall[language] : `✨ ${s.liveCall[language]}`}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                  {!live.active && (
+                    <TouchableOpacity
+                      style={[
+                        styles.talkOrb,
+                        voiceMode === 'recording' && styles.talkOrbActive,
+                        !canTalk && styles.iconCircleMuted,
+                      ]}
+                      onPressIn={handlePressIn}
+                      onPressOut={handlePressOut}
+                    >
+                      <Text style={styles.talkOrbIcon}>
+                        {voiceMode === 'recording'
+                          ? '👂'
+                          : sendingMessage
+                            ? '✨'
+                            : '🎙️'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
                 <Text style={[styles.talkHint, darkSky && styles.textOnDark]}>
-                  {voiceMode === 'recording'
-                    ? s.releaseToSend[language]
-                    : sendingMessage
-                      ? s.thinking[language].replace('{name}', companionName)
-                      : canTalk
-                        ? s.holdToTalk[language]
-                        : s.voiceUnavailable[language]}
+                  {live.active
+                    ? live.state === 'speaking'
+                      ? s.liveSpeaking[language].replace('{name}', companionName)
+                      : live.state === 'connecting'
+                        ? s.liveConnecting[language]
+                        : s.liveListening[language].replace('{name}', companionName)
+                    : voiceMode === 'recording'
+                      ? s.releaseToSend[language]
+                      : sendingMessage
+                        ? s.thinking[language].replace('{name}', companionName)
+                        : canTalk
+                          ? s.holdToTalk[language]
+                          : s.voiceUnavailable[language]}
                 </Text>
               </View>
             )}
           </View>
         </View>
       )}
+
+      <VibeCardModal
+        visible={showVibeCard}
+        onClose={() => setShowVibeCard(false)}
+        companionName={companionName}
+        userName={user?.displayName ?? ''}
+        archetypeId={user?.readingArchetype}
+        accessory={accessory}
+        spiritColor={spiritColor}
+        language={language}
+        today={today}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -948,6 +1207,18 @@ const styles = StyleSheet.create({
   cardActions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 },
   cardActionPrimary: { fontSize: 13, fontWeight: '700', color: colors.primary },
   cardActionMuted: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
+  shopTabs: { flexDirection: 'row', gap: 6, marginTop: 2 },
+  shopTab: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceSoft,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  shopTabActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  shopTabText: { fontSize: 12, fontWeight: '700', color: colors.text },
+  shopTabTextActive: { color: '#FFFFFF' },
   accessoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   accessoryItem: {
     paddingHorizontal: 12,
@@ -957,6 +1228,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
+  colorItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  colorSwatch: { width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: 'rgba(0,0,0,0.15)' },
   accessoryItemActive: { borderColor: colors.primary, backgroundColor: '#E5F1EB' },
   accessoryItemLocked: { opacity: 0.65 },
   accessoryName: { fontSize: 13, fontWeight: '700', color: colors.text },
@@ -1067,7 +1340,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 11,
     borderRadius: radii.lg,
-    gap: 4,
+    gap: 6,
+  },
+  chatImage: {
+    width: 210,
+    height: 160,
+    borderRadius: radii.md,
   },
   userBubble: { backgroundColor: colors.userBubble },
   aiBubble: {
@@ -1095,6 +1373,18 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   topicText: { fontSize: 13, color: colors.text, fontWeight: '600' },
+  photoPreviewBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 8,
+  },
+  photoThumb: { width: 42, height: 42, borderRadius: radii.sm },
+  photoPreviewText: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.text },
   voiceReview: {
     backgroundColor: colors.surface,
     borderRadius: radii.md,
@@ -1134,9 +1424,24 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.md,
+    gap: 6,
   },
+  liveUserCaption: { fontSize: 13, color: colors.textMuted, textAlign: 'center' },
   talkCaption: { fontSize: 15, color: colors.text, lineHeight: 23, textAlign: 'center' },
   talkControls: { alignItems: 'center', gap: 10 },
+  talkBtnRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  liveBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: radii.pill,
+    paddingHorizontal: 22,
+    paddingVertical: 14,
+    minHeight: 52,
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.75)',
+  },
+  liveBtnActive: { backgroundColor: '#C45338' },
+  liveBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   talkOrb: {
     width: 76,
     height: 76,
@@ -1149,5 +1454,5 @@ const styles = StyleSheet.create({
   },
   talkOrbActive: { backgroundColor: '#C45338', transform: [{ scale: 1.08 }] },
   talkOrbIcon: { fontSize: 28 },
-  talkHint: { fontSize: 13, fontWeight: '700', color: colors.text },
+  talkHint: { fontSize: 13, fontWeight: '700', color: colors.text, textAlign: 'center' },
 });

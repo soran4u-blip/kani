@@ -27,6 +27,7 @@ export interface VoiceStatus {
   provider: string;
   canTranscribe: boolean;
   canSpeak: boolean;
+  canLive?: boolean;
 }
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1'];
@@ -163,6 +164,7 @@ export const api = {
     conversationId: string,
     content: string,
     language: SupportedLanguage,
+    image?: { base64: string; mimeType: string },
   ) {
     return request<{
       userMessage: ChatMessage;
@@ -171,7 +173,7 @@ export const api = {
       providerUsed: string;
     }>(
       `/api/conversations/${conversationId}/messages`,
-      { method: 'POST', body: JSON.stringify({ content, language }) },
+      { method: 'POST', body: JSON.stringify({ content, language, ...(image ? { image } : {}) }) },
       token,
     );
   },

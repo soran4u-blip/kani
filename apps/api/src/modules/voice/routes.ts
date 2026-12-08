@@ -4,6 +4,7 @@ import { voiceOptionFor } from '@kac/shared';
 import { repo } from '../../db/index.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
 import { AuthenticatedRequest, requireAuth } from '../../middleware/auth.js';
+import { config } from '../../config.js';
 import { VoiceError, voiceProvider } from './providers.js';
 
 export const voiceRouter = Router();
@@ -16,7 +17,8 @@ const MAX_AUDIO_BYTES = 6 * 1024 * 1024;
 /** What the app can use: when canSpeak is false it speaks with the phone's voice. */
 voiceRouter.get('/status', (_req, res) => {
   const p = voiceProvider();
-  res.json({ provider: p.name, canTranscribe: p.canTranscribe, canSpeak: p.canSpeak });
+  const canLive = config.voice.provider === 'gemini' && Boolean(config.voice.apiKey);
+  res.json({ provider: p.name, canTranscribe: p.canTranscribe, canSpeak: p.canSpeak, canLive });
 });
 
 const transcribeSchema = z.object({

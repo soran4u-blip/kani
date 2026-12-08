@@ -23,6 +23,7 @@ export function VoiceScreen() {
     user,
     companionName,
     accessory,
+    spiritColor,
     saveCompanionSettings,
     speak,
     speaking,
@@ -49,7 +50,7 @@ export function VoiceScreen() {
       />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
-          <SpiritView size={settings ? 'sm' : 'lg'} mood={speaking ? 'speaking' : 'idle'} accessory={accessory} />
+          <SpiritView size={settings ? 'sm' : 'lg'} mood={speaking ? 'speaking' : 'idle'} accessory={accessory} spiritColor={spiritColor} />
         </View>
 
         {settings && (

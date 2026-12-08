@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
@@ -15,6 +16,7 @@ import { adminRouter } from './modules/admin/routes.js';
 import { onboardingRouter } from './modules/onboarding/routes.js';
 import { companionRouter } from './modules/companion/routes.js';
 import { voiceRouter } from './modules/voice/routes.js';
+import { attachLiveVoiceServer } from './modules/voice/live.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const webDistDir = path.resolve(__dirname, '../../mobile/dist');
@@ -22,8 +24,9 @@ const webDistDir = path.resolve(__dirname, '../../mobile/dist');
 const app = express();
 
 app.use(cors());
-// Recordings are larger than other requests, so the voice routes parse their own bodies first.
+// Voice recordings and chat photo attachments are larger than regular JSON payloads.
 app.use('/api/voice', express.json({ limit: '8mb' }));
+app.use('/api/conversations', express.json({ limit: '6mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/health', (_req, res) => {
@@ -78,9 +81,11 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 async function start() {
   assertProductionSecrets();
   const storage = await initRepository();
-  app.listen(config.port, '0.0.0.0', () => {
+  const server = http.createServer(app);
+  attachLiveVoiceServer(server);
+  server.listen(config.port, '0.0.0.0', () => {
     console.log(
-      `[API] Kurdish AI Companion listening on http://0.0.0.0:${config.port} (AI=${config.ai.provider}, storage=${storage.kind})`,
+      `[API] Kurdish AI Companion listening on http://0.0.0.0:${config.port} (AI=${config.ai.provider}, voice=${config.voice.provider}, storage=${storage.kind})`,
     );
   });
 }

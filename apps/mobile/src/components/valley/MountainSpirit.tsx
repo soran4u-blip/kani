@@ -1,12 +1,14 @@
 import React, { useRef } from 'react';
 import type { Group, Mesh, MeshStandardMaterial, PointLight } from 'three';
-import type { SpiritAccessoryId } from '@kac/shared';
+import type { SpiritAccessoryId, SpiritColorId } from '@kac/shared';
+import { spiritColorFor } from '@kac/shared';
 import { useFrame } from './r3f';
 import { MOOD_GLOW, SpiritMood } from './palette';
 
 interface Props {
   mood: SpiritMood;
   accessory?: SpiritAccessoryId;
+  spiritColor?: SpiritColorId;
   position?: [number, number, number];
   onPress?: () => void;
 }
@@ -34,9 +36,11 @@ const CROWN_COLORS = ['#F6B9C9', '#FCE3EC', '#F7C9B6', '#F6B9C9', '#FCE3EC'];
 export function MountainSpirit({
   mood,
   accessory = 'none',
+  spiritColor = 'sage',
   position = [0, 0, 0],
   onPress,
 }: Props) {
+  const palette = spiritColorFor(spiritColor);
   const root = useRef<Group>(null);
   const body = useRef<Group>(null);
   const head = useRef<Group>(null);
@@ -246,17 +250,17 @@ export function MountainSpirit({
           {/* ---- Primary body (rounded moss-stone silhouette) ---- */}
           <mesh position={[0, 0.18, 0]} castShadow receiveShadow>
             <sphereGeometry args={[0.38, 22, 18]} />
-            <meshStandardMaterial color={BODY} roughness={0.72} metalness={0.02} />
+            <meshStandardMaterial color={palette.body} roughness={0.72} metalness={0.02} />
           </mesh>
           <mesh position={[0, 0.05, 0]} scale={[0.92, 0.56, 0.92]} castShadow>
             <sphereGeometry args={[0.38, 18, 14]} />
-            <meshStandardMaterial color={BODY_SHADOW} roughness={0.86} />
+            <meshStandardMaterial color={palette.bodyShadow} roughness={0.86} />
           </mesh>
 
           {/* Mossy shoulder mantle / collar */}
           <mesh position={[0, 0.33, 0]} rotation={[Math.PI / 2 + 0.08, 0, 0]} castShadow>
             <torusGeometry args={[0.28, 0.055, 10, 22]} />
-            <meshStandardMaterial color={MANTLE} roughness={0.82} />
+            <meshStandardMaterial color={palette.mantle} roughness={0.82} />
           </mesh>
 
           {/* Optional Tea-House Scarf accessory */}
@@ -300,13 +304,13 @@ export function MountainSpirit({
           <group ref={armL} position={[-0.36, 0.24, 0.04]}>
             <mesh position={[-0.06, -0.08, 0.02]} rotation={[0, 0, 0.3]} scale={[0.7, 1.15, 0.7]} castShadow>
               <sphereGeometry args={[0.095, 12, 10]} />
-              <meshStandardMaterial color={BODY} roughness={0.72} />
+              <meshStandardMaterial color={palette.body} roughness={0.72} />
             </mesh>
           </group>
           <group ref={armR} position={[0.36, 0.24, 0.04]}>
             <mesh position={[0.06, -0.08, 0.02]} rotation={[0, 0, -0.3]} scale={[0.7, 1.15, 0.7]} castShadow>
               <sphereGeometry args={[0.095, 12, 10]} />
-              <meshStandardMaterial color={BODY} roughness={0.72} />
+              <meshStandardMaterial color={palette.body} roughness={0.72} />
             </mesh>
           </group>
 
@@ -337,7 +341,7 @@ export function MountainSpirit({
           <group ref={head} position={[0, 0.42, 0]}>
             <mesh castShadow receiveShadow>
               <sphereGeometry args={[0.42, 24, 20]} />
-              <meshStandardMaterial color={HEAD} roughness={0.62} />
+              <meshStandardMaterial color={palette.head} roughness={0.62} />
             </mesh>
 
             {/* Expressive ear-nubs */}
@@ -349,7 +353,7 @@ export function MountainSpirit({
               castShadow
             >
               <sphereGeometry args={[0.16, 12, 10]} />
-              <meshStandardMaterial color={BODY} roughness={0.72} />
+              <meshStandardMaterial color={palette.body} roughness={0.72} />
             </mesh>
             <mesh
               ref={earR}
@@ -359,7 +363,7 @@ export function MountainSpirit({
               castShadow
             >
               <sphereGeometry args={[0.16, 12, 10]} />
-              <meshStandardMaterial color={BODY} roughness={0.72} />
+              <meshStandardMaterial color={palette.body} roughness={0.72} />
             </mesh>
 
             {/* Leaf sprout (turns golden when gold_sprout is equipped) */}
