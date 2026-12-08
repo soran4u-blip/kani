@@ -6,6 +6,8 @@ import {
   READING_ARCHETYPES,
   SupportedLanguage,
   UserProfile,
+  WELCOME_BACK_AFTER_DAYS,
+  awayActivityFor,
   isReadingArchetype,
 } from '@kac/shared';
 import type { UserClock } from './userClock.js';
@@ -24,11 +26,14 @@ function clockLines(clock: UserClock | undefined): string[] {
       'It is late night for them. You are a little sleepy: keep replies extra short and calm, and gently suggest rest when it fits. If they are upset or need help, stay fully with them instead.',
     );
   }
-  if (clock.daysAway !== undefined && clock.daysAway >= 2) {
+  if (clock.daysAway !== undefined && clock.daysAway >= WELCOME_BACK_AFTER_DAYS) {
+    // Same activity the valley shows today, so the chat and the world agree.
+    const activity = awayActivityFor(clock.localDate).en;
     lines.push(
       clock.daysAway >= 7
-        ? `They are back after about ${clock.daysAway} days away. You are truly glad to see them: welcome them back warmly, maybe mention you kept the tea warm or the valley quiet for them. Never make them feel guilty for being away.`
-        : `They are back after ${clock.daysAway} days away. Be happy they returned, maybe mention you kept the tea warm. Never make them feel guilty for being away.`,
+        ? `They are back after about ${clock.daysAway} days away. You are truly glad to see them: welcome them back warmly; you lit the valley's lanterns again for them.`
+        : `They are back after ${clock.daysAway} days away. Be happy they returned.`,
+      `While they were away, one small thing you did: "${activity}" You may mention it lightly. Never make them feel guilty for being away.`,
     );
   }
   return lines;

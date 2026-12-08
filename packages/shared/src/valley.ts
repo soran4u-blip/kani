@@ -1,4 +1,6 @@
 import type { LocalizedText, MemoryRecord } from './types.js';
+import { earnedDecorations, nextDecoration } from './companion.js';
+import type { DecorationId, DecorationRule, ValleyStats } from './companion.js';
 
 // ---------------------------------------------------------------------------
 // The companion's valley: which season and time of day it shows, and which
@@ -144,3 +146,123 @@ export const VALLEY_STRINGS: {
   memoryCardTitle: { ckb: 'لە یادەوەرییەکەوە ڕوا', en: 'Grew from a memory' },
   close: { ckb: 'داخستن', en: 'Close' },
 };
+
+// --- The valley as one state ---------------------------------------------------
+//
+// Being away never costs the user anything: nothing wilts or dims. The spirit
+// keeps living its small life, and a return is a small celebration.
+
+/** How the valley feels right now. Always a gentle, positive mood. */
+export type ValleyMood = 'calm' | 'cosy' | 'sleepy' | 'glad' | 'festive';
+
+export const VALLEY_MOOD_LABELS: Record<ValleyMood, LocalizedText> = {
+  calm: { ckb: 'ئارام', en: 'calm' },
+  cosy: { ckb: 'گەرم و خۆش', en: 'cosy' },
+  sleepy: { ckb: 'خەواڵوو', en: 'sleepy' },
+  glad: { ckb: 'دڵخۆش', en: 'glad' },
+  festive: { ckb: 'جەژنانە', en: 'festive' },
+};
+
+/** YYYY-MM-DD on the calendar of the device (or Date) it runs on. */
+export function localDateKey(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Whole calendar days between the last visit and now, or undefined with no last visit. */
+export function daysAwaySince(lastVisit: Date | string | undefined | null, now: Date = new Date()): number | undefined {
+  if (!lastVisit) return undefined;
+  const last = typeof lastVisit === 'string' ? new Date(lastVisit) : lastVisit;
+  if (Number.isNaN(last.getTime())) return undefined;
+  const diff = Math.round((Date.parse(localDateKey(now)) - Date.parse(localDateKey(last))) / DAY_MS);
+  return Math.max(0, diff);
+}
+
+/** Days away after which the valley welcomes the user back. Matches the chat prompt. */
+export const WELCOME_BACK_AFTER_DAYS = 2;
+
+export function valleyMoodFor(params: { time: TimeOfDay; newroz: boolean; daysAway?: number }): ValleyMood {
+  if (params.newroz) return 'festive';
+  if ((params.daysAway ?? 0) >= WELCOME_BACK_AFTER_DAYS) return 'glad';
+  if (params.time === 'night') return 'sleepy';
+  if (params.time === 'dusk') return 'cosy';
+  return 'calm';
+}
+
+/** Small things the spirit did while the user was away. */
+export const AWAY_ACTIVITIES: LocalizedText[] = [
+  { ckb: 'چایەکەم بۆت گەرم ڕاگرت.', en: 'I kept the tea warm for you.' },
+  { ckb: 'دارەکانی باخچەکەم ئاو دا.', en: 'I watered the trees in the garden.' },
+  { ckb: 'شەوان ئەستێرەکانم دەژمارد.', en: 'I counted the stars at night.' },
+  { ckb: 'لە کەناری ڕووبارەکە دانیشتم و گوێم لە ئاوەکە گرت.', en: 'I sat by the stream and listened to the water.' },
+  { ckb: 'چەند بەردێکی جوانم لە ڕێگاکە کۆکردەوە.', en: 'I gathered a few pretty stones from the path.' },
+  { ckb: 'فانۆسەکانم پاک کردەوە تا ڕووناکتر بن.', en: 'I cleaned the lanterns so they shine brighter.' },
+  { ckb: 'گوێم لە بولبولێک گرت لەسەر دارەکە.', en: 'I listened to a nightingale in the tree.' },
+  { ckb: 'بۆنی گوڵەکانم کرد و بیرم لە تۆ کردەوە.', en: 'I smelled the flowers and thought of you.' },
+];
+
+/** The same activity all day for the same date, so the valley and the chat agree. */
+export function awayActivityFor(dateKey: string): LocalizedText {
+  return AWAY_ACTIVITIES[Math.floor(hash01(dateKey, 31) * AWAY_ACTIVITIES.length)];
+}
+
+export interface Homecoming {
+  daysAway: number;
+  /** The spirit's greeting; after a long time away the lanterns are lit again. */
+  greeting: LocalizedText;
+  /** What the spirit did meanwhile. */
+  activity: LocalizedText;
+  /** True after a week or more: the scene can play the lantern relighting. */
+  relightLanterns: boolean;
+}
+
+/** A warm return after WELCOME_BACK_AFTER_DAYS or more, else null. Never a reproach. */
+export function homecomingFor(daysAway: number | undefined, now: Date = new Date()): Homecoming | null {
+  if (daysAway === undefined || daysAway < WELCOME_BACK_AFTER_DAYS) return null;
+  const long = daysAway >= 7;
+  return {
+    daysAway,
+    greeting: long
+      ? { ckb: 'بەخێربێیتەوە! فانۆسەکانم بۆت داگیرساندەوە.', en: 'Welcome back! I lit the lanterns again for you.' }
+      : { ckb: 'بەخێربێیتەوە، دڵخۆشم کە گەڕایتەوە.', en: "Welcome back, I'm glad you're here." },
+    activity: awayActivityFor(localDateKey(now)),
+    relightLanterns: long,
+  };
+}
+
+/** Everything the valley shows, from one place. */
+export interface ValleyState {
+  season: Season;
+  timeOfDay: TimeOfDay;
+  newroz: boolean;
+  mood: ValleyMood;
+  daysAway?: number;
+  homecoming: Homecoming | null;
+  objects: ValleyObject[];
+  earned: DecorationId[];
+  next: { rule: DecorationRule; have: number } | null;
+}
+
+export function buildValleyState(params: {
+  memories: MemoryRecord[];
+  stats: ValleyStats;
+  /** When the user last opened the valley, if known. */
+  lastVisitAt?: Date | string | null;
+  now?: Date;
+}): ValleyState {
+  const now = params.now ?? new Date();
+  const timeOfDay = timeOfDayFor(now);
+  const newroz = isNewroz(now);
+  const daysAway = daysAwaySince(params.lastVisitAt, now);
+  return {
+    season: seasonFor(now),
+    timeOfDay,
+    newroz,
+    mood: valleyMoodFor({ time: timeOfDay, newroz, daysAway }),
+    daysAway,
+    homecoming: homecomingFor(daysAway, now),
+    objects: valleyObjectsFor(params.memories, now),
+    earned: earnedDecorations(params.stats),
+    next: nextDecoration(params.stats),
+  };
+}
