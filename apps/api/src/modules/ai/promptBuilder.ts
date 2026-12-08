@@ -19,10 +19,12 @@ export function buildCharacterSystemPrompt(params: {
   profileSummary?: string;
   /** Open plans, goals, and lists from the user's utility tabs. */
   planItems?: PlanItem[];
+  /** Items the app saved or ticked off from the user's latest message. */
+  planChanges?: { added: PlanItem[]; completed: PlanItem[] };
   /** Today's Zagros micro-story chapter for the companion. */
   story?: CompanionStory;
 }): string {
-  const { character, user, memories, language, profileSummary, planItems, story } = params;
+  const { character, user, memories, language, profileSummary, planItems, planChanges, story } = params;
   const chosenName = user.companionName?.trim();
   const nameLine = chosenName
     ? `You are ${chosenName}: the user chose this name for you (your original name is ${character.name.en} / ${character.name.ckb}). Always answer to ${chosenName}.`
@@ -64,6 +66,16 @@ export function buildCharacterSystemPrompt(params: {
     ...character.safetyBoundaries.map((b) => `- ${b}`),
     '',
     ...(profileSummary ? [`What you have learned about the user over time: ${profileSummary}`, ''] : []),
+    'Plans & Lists: when the user asks you to remember a task, reminder, goal, or list item, the app saves it to their Plans & Lists tab. You cannot send alarms or notifications at a set time.',
+    ...(planChanges && (planChanges.added.length > 0 || planChanges.completed.length > 0)
+      ? [
+          'From their latest message, the app has just:',
+          ...planChanges.added.map((p) => `- saved to their Plans & Lists (${p.category}): ${p.title}`),
+          ...planChanges.completed.map((p) => `- marked done: ${p.title}`),
+          'Mention this briefly and naturally in your reply (for example, that it is now in their Plans). Do not say you cannot keep reminders.',
+          '',
+        ]
+      : []),
     ...(openPlans.length > 0
       ? [
           'Active Plans & Lists Tabs (items the user is currently tracking):',

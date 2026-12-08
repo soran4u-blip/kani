@@ -18,6 +18,8 @@ import { extractPlanActions } from '../memory/planExtractor.js';
 import { recallMemories } from '../memory/recall.js';
 
 const HISTORY_FOR_REPLY = 30;
+/** How long the reply waits for plan capture before going ahead without it. */
+const PLAN_WAIT_MS = 4000;
 const HISTORY_FOR_MEMORY = 4;
 
 export interface ExchangeResult {
@@ -68,6 +70,27 @@ export async function runExchange(params: {
     user.storyChapter ?? 0,
   );
 
+  // Plans are captured before the reply is written, so the companion knows what
+  // was just saved and does not say it "can't set reminders". If capture is slow,
+  // the reply goes ahead without it and the plans are still saved below.
+  const planPromise = extractPlanActions({
+    userMessage: content,
+    existingPlans: user.planItems ?? [],
+    language,
+    userName: user.displayName,
+  });
+  const earlyPlans = await Promise.race([
+    planPromise,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), PLAN_WAIT_MS)),
+  ]);
+  const before = new Map((user.planItems ?? []).map((p) => [p.id, p]));
+  const planChanges = earlyPlans?.changed
+    ? {
+        added: earlyPlans.next.filter((p) => !before.has(p.id)),
+        completed: earlyPlans.next.filter((p) => p.done && before.get(p.id)?.done === false),
+      }
+    : undefined;
+
   const [result, extracted, planExtraction] = await Promise.all([
     generateCompanionReply({
       systemPrompt: buildCharacterSystemPrompt({
@@ -76,7 +99,8 @@ export async function runExchange(params: {
         memories: recalled,
         language,
         profileSummary: profile?.summary,
-        planItems: user.planItems,
+        planItems: earlyPlans?.next ?? user.planItems,
+        planChanges,
         story: todayStory,
       }),
       history,
@@ -97,12 +121,7 @@ export async function runExchange(params: {
           userName: user.displayName,
           characterName: companionNameFor(user, language),
         }),
-    extractPlanActions({
-      userMessage: content,
-      existingPlans: user.planItems ?? [],
-      language,
-      userName: user.displayName,
-    }),
+    planPromise,
   ]);
 
   // Strictly after the user message, so ordering by time is always correct.
