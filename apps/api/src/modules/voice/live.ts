@@ -16,6 +16,7 @@ import { newId, repo } from '../../db/index.js';
 import type { AuthPayload } from '../../middleware/auth.js';
 import { getGeminiV1BetaClient } from '../ai/geminiClient.js';
 import { buildCharacterSystemPrompt } from '../ai/promptBuilder.js';
+import { extractMemories } from '../memory/extractor.js';
 import { extractPlanActions } from '../memory/planExtractor.js';
 
 const GEMINI_LIVE_VOICES: Record<string, string> = {
@@ -139,38 +140,79 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
         const convId = await ensureConversationId();
         const now = new Date().toISOString();
         const batch: ChatMessage[] = [];
-        if (userText) {
-          batch.push({
-            id: newId('msg'),
-            conversationId: convId,
-            role: 'user',
-            content: userText,
-            createdAt: now,
-          });
-        }
-        if (assistantText) {
-          batch.push({
-            id: newId('msg'),
-            conversationId: convId,
-            role: 'assistant',
-            content: assistantText,
-            createdAt: new Date(Date.now() + 1).toISOString(),
-          });
-        }
+        const userMessage: ChatMessage | null = userText
+          ? {
+              id: newId('msg'),
+              conversationId: convId,
+              role: 'user',
+              content: userText,
+              createdAt: now,
+            }
+          : null;
+        const assistantMessage: ChatMessage | null = assistantText
+          ? {
+              id: newId('msg'),
+              conversationId: convId,
+              role: 'assistant',
+              content: assistantText,
+              createdAt: new Date(Date.now() + 1).toISOString(),
+            }
+          : null;
+        if (userMessage) batch.push(userMessage);
+        if (assistantMessage) batch.push(assistantMessage);
         if (batch.length > 0) {
           await repo().appendMessages(convId, batch, now);
           let planUpdated = false;
-          if (userText) {
+          if (userMessage) {
             const latestUser = (await repo().getUser(user.id)) ?? user;
-            const planRes = await extractPlanActions({
+            const planPromise = extractPlanActions({
               userMessage: userText,
               existingPlans: latestUser.planItems ?? [],
               language,
               userName: latestUser.displayName,
             });
+
+            // Voice turns now use the same durable-memory extractor as text chat.
+            // Run capture after transcript persistence and outside the audio stream,
+            // and always honor the user's current memory-pause setting.
+            const memoryPromise = latestUser.memoryPaused
+              ? Promise.resolve([])
+              : Promise.all([
+                  repo().listMessages(convId, 8),
+                  repo().listMemories(user.id, COMPANION.id),
+                ]).then(([recentMessages, existingMemories]) =>
+                  extractMemories({
+                    userMessage: userText,
+                    recentHistory: recentMessages
+                      .filter((message) => message.id !== userMessage.id && message.id !== assistantMessage?.id)
+                      .slice(-4),
+                    existing: existingMemories,
+                    language,
+                    userName: latestUser.displayName,
+                    characterName: companionNameFor(latestUser, language),
+                  }),
+                );
+
+            const [planRes, extractedMemories] = await Promise.all([planPromise, memoryPromise]);
             if (planRes.changed) {
               await repo().updateUser(user.id, { planItems: planRes.next });
               planUpdated = true;
+            }
+            if (extractedMemories.length > 0) {
+              const savedAt = new Date().toISOString();
+              await repo().createMemories(
+                extractedMemories.map((memory) => ({
+                  id: newId('mem'),
+                  userId: user.id,
+                  characterId: COMPANION.id,
+                  category: memory.category,
+                  content: memory.content,
+                  sourceMessageId: userMessage.id,
+                  isActive: true,
+                  createdAt: savedAt,
+                  updatedAt: savedAt,
+                })),
+              );
             }
           }
           if (!closed && clientWs.readyState === WebSocket.OPEN) {
