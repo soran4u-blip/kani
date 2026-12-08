@@ -286,6 +286,46 @@ function ValleyClouds({ tint }: { tint: string }) {
   );
 }
 
+const GRASS_PATCHES: Array<[number, number, number]> = [
+  [-3.15, 0.04, 2.25],
+  [-2.65, 0.04, 3.05],
+  [3.05, 0.04, 2.35],
+  [2.62, 0.04, 3.0],
+  [-3.55, 0.04, 0.85],
+  [3.5, 0.04, 0.9],
+];
+
+function ValleyGrass({ p }: { p: ValleyPalette }) {
+  const grassRef = useRef<Group>(null);
+
+  useFrame(({ clock }) => {
+    if (!grassRef.current) return;
+    const t = clock.getElapsedTime();
+    grassRef.current.children.forEach((patch, i) => {
+      patch.rotation.z = Math.sin(t * 0.75 + i * 1.4) * 0.035;
+    });
+  });
+
+  return (
+    <group ref={grassRef}>
+      {GRASS_PATCHES.map(([x, y, z], i) => (
+        <group key={i} position={[x, y, z]}>
+          {[-1, 0, 1].map((blade) => (
+            <mesh
+              key={blade}
+              position={[blade * 0.075, 0.13 + (blade === 0 ? 0.035 : 0), 0]}
+              rotation={[0, 0, blade * 0.28]}
+            >
+              <coneGeometry args={[0.045, 0.3, 5]} />
+              <meshStandardMaterial color={blade === 0 ? p.foliage : p.foliageSecondary} roughness={0.95} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
 function Mountains({ p }: { p: ValleyPalette }) {
   return (
     <group>
@@ -944,6 +984,7 @@ export function ValleyScene({
         </mesh>
 
         <Mountains p={p} />
+        <ValleyGrass p={p} />
         <Stream p={p} season={season} />
         <House p={p} position={[-2.6, 0, -2.2]} />
         <TeaHouse p={p} position={[2.6, 0, -2.2]} />
