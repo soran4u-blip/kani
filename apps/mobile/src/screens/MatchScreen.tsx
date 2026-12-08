@@ -1,6 +1,12 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { READING_ARCHETYPES, COMPANION, isReadingArchetype } from '@kac/shared';
+import {
+  COMPANION,
+  COMPANION_STRINGS,
+  READING_ARCHETYPES,
+  SPIRIT_COLORS,
+  isReadingArchetype,
+} from '@kac/shared';
 import { SpiritView } from '../components/valley/SpiritView';
 import { TopBar } from '../components/TopBar';
 import { useApp } from '../context/AppContext';
@@ -8,7 +14,17 @@ import { colors, radii, spacing } from '../theme/tokens';
 
 /** Shows the user's reading and the character it matched them with. */
 export function MatchScreen() {
-  const { language, isRTL, strings, user, memories, accessory, spiritColor, setScreen } = useApp();
+  const {
+    language,
+    isRTL,
+    strings,
+    user,
+    memories,
+    accessory,
+    spiritColor,
+    setSpiritColor,
+    setScreen,
+  } = useApp();
   const archetype = isReadingArchetype(user?.readingArchetype)
     ? READING_ARCHETYPES[user.readingArchetype]
     : READING_ARCHETYPES.listener;
@@ -21,6 +37,25 @@ export function MatchScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
           <SpiritView size="hero" mood="celebrate" accessory={accessory} spiritColor={spiritColor} />
+        </View>
+
+        <View style={styles.colorCrafting}>
+          <Text style={styles.colorPrompt}>{COMPANION_STRINGS.pickSpiritColor[language]}</Text>
+          <View style={[styles.swatchRow, isRTL && styles.rowRtl]}>
+            {SPIRIT_COLORS.map((item) => {
+              const active = spiritColor === item.id;
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={[styles.swatchBtn, active && styles.swatchBtnActive]}
+                  onPress={() => setSpiritColor(item.id)}
+                  accessibilityLabel={item.name[language]}
+                >
+                  <View style={[styles.swatchDot, { backgroundColor: item.body }]} />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
 
         <Text style={styles.eyebrow}>{strings.matchEyebrow}</Text>
@@ -75,6 +110,21 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.lg, gap: spacing.md },
   hero: { alignItems: 'center' },
+  colorCrafting: { alignItems: 'center', gap: 8, marginBottom: spacing.xs },
+  colorPrompt: { fontSize: 13, fontWeight: '700', color: colors.textMuted },
+  swatchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  swatchBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchBtnActive: { borderColor: colors.primary, borderWidth: 3 },
+  swatchDot: { width: 28, height: 28, borderRadius: 14 },
   eyebrow: {
     textAlign: 'center',
     fontSize: 13,

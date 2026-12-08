@@ -4,6 +4,7 @@ import {
   ChatMessage,
   Conversation,
   DailyMoment,
+  DailyQuest,
   DecorationId,
   DecorationRule,
   JournalEntry,
@@ -26,6 +27,7 @@ export interface TodayResponse {
   stats: ValleyStats;
   earned: DecorationId[];
   next: { rule: DecorationRule; have: number } | null;
+  quests?: DailyQuest[];
 }
 
 export interface VoiceStatus {

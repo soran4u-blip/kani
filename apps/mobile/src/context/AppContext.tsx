@@ -6,6 +6,8 @@ import {
   COMPANION,
   COMPANION_STRINGS,
   Conversation,
+  DAILY_QUEST_COPY,
+  DailyQuestId,
   JournalEntry,
   MemoryRecord,
   PlacedValleyProp,
@@ -166,6 +168,8 @@ interface AppContextValue {
   loadJournal: () => Promise<void>;
   /** Writes a journal entry about the current conversation. False if it could not. */
   saveJournal: () => Promise<boolean>;
+  hasUnsavedChatForDiary: boolean;
+  syncAfterLiveTurn: (conversationId?: string) => void;
   voiceStatus: VoiceStatus | null;
   /** Turns a recording into text, or null when speech to text is not available. */
   transcribe: (recording: Recording) => Promise<string | null>;
@@ -209,6 +213,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [quotaError, setQuotaError] = useState<string | null>(null);
   const [today, setToday] = useState<TodayResponse | null>(null);
   const [journal, setJournal] = useState<JournalEntry[]>([]);
+  const [hasUnsavedChatForDiary, setHasUnsavedChatForDiary] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus | null>(null);
   const [speakReplies, setSpeakReplies] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -464,6 +469,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setMessages([]);
     setMemories([]);
     setJournal([]);
+    setHasUnsavedChatForDiary(false);
     setToday(null);
     setSubscription(null);
     setQuota(null);
@@ -572,11 +578,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       goals: memories.filter((m) => m.isActive && m.category === 'goal').length,
       memories: memories.filter((m) => m.isActive).length,
     };
+    const todayPrefix = day;
+    const talkDone = messages.some((m) => m.role === 'user' && m.createdAt.startsWith(todayPrefix));
+    const memDone = memories.some(
+      (m) =>
+        m.isActive &&
+        m.createdAt.startsWith(todayPrefix) &&
+        m.sourceMessageId !== READING_SOURCE,
+    );
+    const quests = (['talk', 'ritual', 'memory'] as DailyQuestId[]).map((id) => ({
+      id,
+      title: DAILY_QUEST_COPY[id].title[language],
+      completed: id === 'talk' ? talkDone : id === 'memory' ? memDone : false,
+      energyReward: DAILY_QUEST_COPY[id].reward,
+    }));
     setToday({
       moment: dailyFallbackFor(day, language),
       stats,
       earned: earnedDecorations(stats),
       next: nextDecoration(stats),
+      quests,
     });
   };
 
@@ -614,10 +635,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (res.memory) {
           setMemories((prev) => [res.memory!, ...prev]);
           setLastPlantedMemory(res.memory);
-          void loadToday();
-          return res.memory;
         }
-        return null;
+        void loadToday();
+        return res.memory ?? null;
       } catch {
         // fallback below
       }
@@ -655,9 +675,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const { entry } = await api.writeJournal(token, conv.id, language);
       setJournal((prev) => [entry, ...prev]);
+      setHasUnsavedChatForDiary(false);
+      void loadToday();
       return true;
     } catch {
       return false;
+    }
+  };
+
+  const syncAfterLiveTurn = (savedConversationId?: string) => {
+    setHasUnsavedChatForDiary(true);
+    void loadToday();
+    const targetConvId = savedConversationId ?? conversationRef.current?.id;
+    if (token && targetConvId) {
+      api
+        .getMessages(token, targetConvId)
+        .then((res) => {
+          setConversation(res.conversation);
+          setMessages(res.messages);
+        })
+        .catch(() => undefined);
     }
   };
 
@@ -813,11 +850,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ? { ...res.userMessage, imageDataUrl: image.dataUrl }
             : res.userMessage;
           setMessages((prev) => [...prev, userMsgWithImage, res.assistantMessage]);
+          setHasUnsavedChatForDiary(true);
           if (res.quota) setQuota(res.quota);
           if (res.createdMemories?.length) {
             setMemories((prev) => [...res.createdMemories, ...prev]);
             setLastPlantedMemory(res.createdMemories[0]);
           }
+          void loadToday();
           if (speakReplies) speak(res.assistantMessage.content);
           return;
         } catch (err) {
@@ -856,6 +895,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: now,
       };
       setMessages((prev) => [...prev, userMsg, aiMsg]);
+      setHasUnsavedChatForDiary(true);
+      void loadToday();
     } finally {
       setSendingMessage(false);
     }
@@ -878,6 +919,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await api.addMemory(token, COMPANION.id, trimmed);
         setMemories((prev) => [res.memory, ...prev]);
+        void loadToday();
         return;
       } catch {
         // fallback
@@ -999,6 +1041,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       journal,
       loadJournal,
       saveJournal,
+      hasUnsavedChatForDiary,
+      syncAfterLiveTurn,
       voiceStatus,
       transcribe,
       speakReplies,
@@ -1010,6 +1054,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [
       today,
       journal,
+      hasUnsavedChatForDiary,
       voiceStatus,
       speakReplies,
       speaking,

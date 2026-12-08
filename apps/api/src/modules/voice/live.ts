@@ -2,9 +2,16 @@ import type { Server } from 'node:http';
 import { LiveServerMessage, Modality } from '@google/genai';
 import jwt from 'jsonwebtoken';
 import { WebSocket, WebSocketServer } from 'ws';
-import { COMPANION, SupportedLanguage } from '@kac/shared';
+import {
+  COMPANION,
+  ChatMessage,
+  Conversation,
+  SupportedLanguage,
+  companionNameFor,
+  greetingFor,
+} from '@kac/shared';
 import { config } from '../../config.js';
-import { repo } from '../../db/index.js';
+import { newId, repo } from '../../db/index.js';
 import type { AuthPayload } from '../../middleware/auth.js';
 import { getGeminiV1BetaClient } from '../ai/geminiClient.js';
 import { buildCharacterSystemPrompt } from '../ai/promptBuilder.js';
@@ -36,6 +43,7 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
   const token = url.searchParams.get('token') ?? '';
   const langParam = url.searchParams.get('language');
   const language: SupportedLanguage = langParam === 'en' ? 'en' : 'ckb';
+  const requestedConvId = url.searchParams.get('conversationId') ?? '';
 
   let auth: AuthPayload;
   try {
@@ -73,6 +81,85 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
 
   const voiceName = GEMINI_LIVE_VOICES[user.voiceId ?? 'warm'] ?? 'Kore';
   let closed = false;
+  let activeConvId = requestedConvId;
+  let pendingUserText = '';
+  let pendingAssistantText = '';
+  let flushQueue = Promise.resolve();
+
+  const ensureConversationId = async (): Promise<string> => {
+    if (activeConvId) {
+      const existing = await repo().getConversation(activeConvId);
+      if (existing && existing.userId === user.id) return existing.id;
+    }
+    const existingList = await repo().listConversations(user.id);
+    if (existingList.length > 0) {
+      activeConvId = existingList[0].id;
+      return activeConvId;
+    }
+    const now = new Date().toISOString();
+    const conv: Conversation = {
+      id: newId('conv'),
+      userId: user.id,
+      characterId: COMPANION.id,
+      title: companionNameFor(user, language),
+      language,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const greet: ChatMessage = {
+      id: newId('msg'),
+      conversationId: conv.id,
+      role: 'assistant',
+      content: greetingFor(user, language),
+      createdAt: now,
+    };
+    await repo().createConversation(conv, [greet]);
+    activeConvId = conv.id;
+    return conv.id;
+  };
+
+  const flushTurn = () => {
+    const userText = pendingUserText.trim();
+    const assistantText = pendingAssistantText.trim();
+    pendingUserText = '';
+    pendingAssistantText = '';
+    if (!userText && !assistantText) return;
+
+    flushQueue = flushQueue
+      .then(async () => {
+        const convId = await ensureConversationId();
+        const now = new Date().toISOString();
+        const batch: ChatMessage[] = [];
+        if (userText) {
+          batch.push({
+            id: newId('msg'),
+            conversationId: convId,
+            role: 'user',
+            content: userText,
+            createdAt: now,
+          });
+        }
+        if (assistantText) {
+          batch.push({
+            id: newId('msg'),
+            conversationId: convId,
+            role: 'assistant',
+            content: assistantText,
+            createdAt: new Date(Date.now() + 1).toISOString(),
+          });
+        }
+        if (batch.length > 0) {
+          await repo().appendMessages(convId, batch, now);
+          if (!closed && clientWs.readyState === WebSocket.OPEN) {
+            clientWs.send(JSON.stringify({ type: 'turnSaved', conversationId: convId }));
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn('[voice/live] Could not persist live turn:', err);
+      });
+  };
+
   let session: Awaited<ReturnType<ReturnType<typeof getGeminiV1BetaClient>['live']['connect']>> | null =
     null;
 
@@ -99,11 +186,17 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
           if (closed || clientWs.readyState !== WebSocket.OPEN) return;
           const content = message.serverContent;
           if (content?.inputTranscription?.text) {
+            pendingUserText = pendingUserText
+              ? `${pendingUserText} ${content.inputTranscription.text}`
+              : content.inputTranscription.text;
             clientWs.send(
               JSON.stringify({ type: 'inputTranscript', text: content.inputTranscription.text }),
             );
           }
           if (content?.outputTranscription?.text) {
+            pendingAssistantText = pendingAssistantText
+              ? `${pendingAssistantText}${content.outputTranscription.text}`
+              : content.outputTranscription.text;
             clientWs.send(
               JSON.stringify({ type: 'outputTranscript', text: content.outputTranscription.text }),
             );
@@ -114,9 +207,11 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
             }
           }
           if (content?.interrupted) {
+            flushTurn();
             clientWs.send(JSON.stringify({ type: 'interrupted' }));
           }
           if (content?.turnComplete) {
+            flushTurn();
             clientWs.send(JSON.stringify({ type: 'turnComplete' }));
           }
         },
@@ -127,6 +222,7 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
           }
         },
         onclose: () => {
+          flushTurn();
           if (!closed && clientWs.readyState === WebSocket.OPEN) {
             clientWs.close();
           }
@@ -160,6 +256,7 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
 
   clientWs.on('close', () => {
     closed = true;
+    flushTurn();
     try {
       session?.close();
     } catch {

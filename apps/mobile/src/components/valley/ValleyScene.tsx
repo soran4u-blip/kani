@@ -44,6 +44,7 @@ export interface ValleySceneProps {
   onDecorationPress?: (id: DecorationId) => void;
   onPropPress?: (id: ValleyPropId) => void;
   spiritPulseTick?: number;
+  vitality?: number;
 }
 
 type Press = (e: { stopPropagation: () => void }) => void;
@@ -701,6 +702,73 @@ function NewrozFires() {
   );
 }
 
+const WISP_SLOTS: Array<[number, number, number]> = [
+  [-1.35, 0.24, 1.9],
+  [1.45, 0.3, 1.85],
+  [0.1, 0.28, 2.55],
+  [-1.95, 0.35, 0.9],
+  [2.05, 0.32, 0.85],
+  [-0.95, 0.38, 0.3],
+  [1.05, 0.4, 0.25],
+  [-1.6, 0.28, 2.5],
+  [1.65, 0.34, 2.45],
+];
+
+function VitalityWisps({ vitality }: { vitality: number }) {
+  const wispsRef = useRef<Group>(null);
+  const ringRef = useRef<Mesh>(null);
+  const activeCount = Math.round(THREE.MathUtils.clamp(vitality, 0, 1) * WISP_SLOTS.length);
+
+  useFrame(({ clock }, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const k = 1 - Math.exp(-5 * dt);
+    const t = clock.getElapsedTime();
+
+    if (wispsRef.current) {
+      wispsRef.current.children.forEach((child, i) => {
+        const [, baseY] = WISP_SLOTS[i];
+        const target = i < activeCount ? 1 : 0.001;
+        const nextScale = child.scale.x + (target - child.scale.x) * k;
+        child.scale.setScalar(nextScale);
+        child.position.y = baseY + Math.sin(t * 1.5 + i * 0.9) * 0.09;
+      });
+    }
+
+    if (ringRef.current) {
+      const targetRing = vitality >= 0.99 ? 1 : 0.001;
+      const s = ringRef.current.scale.x + (targetRing - ringRef.current.scale.x) * k;
+      ringRef.current.scale.setScalar(s);
+    }
+  });
+
+  return (
+    <group>
+      <group ref={wispsRef}>
+        {WISP_SLOTS.map(([x, y, z], i) => (
+          <mesh key={i} position={[x, y, z]} scale={0.001}>
+            <octahedronGeometry args={[0.065, 0]} />
+            <meshStandardMaterial
+              color="#FFE488"
+              emissive="#F6C344"
+              emissiveIntensity={1.65}
+              roughness={0.2}
+            />
+          </mesh>
+        ))}
+      </group>
+      <mesh
+        ref={ringRef}
+        position={[0, 0.015, 1.2]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        scale={0.001}
+      >
+        <ringGeometry args={[1.05, 1.16, 32]} />
+        <meshBasicMaterial color="#F7D36A" transparent opacity={0.42} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
 export function ValleyScene({
   season,
   time,
@@ -721,6 +789,7 @@ export function ValleyScene({
   onDecorationPress,
   onPropPress,
   spiritPulseTick = 0,
+  vitality = 0,
 }: ValleySceneProps) {
   const p = paletteFor(season, time);
   const world = useRef<Group>(null);
@@ -826,6 +895,8 @@ export function ValleyScene({
               return <Lantern key={o.memoryId} p={p} x={o.x} z={o.z} scale={0.82 + o.growth * 0.3} onPress={press} />;
           }
         })}
+
+        <VitalityWisps vitality={vitality} />
 
         <MountainSpirit
           mood={mood}

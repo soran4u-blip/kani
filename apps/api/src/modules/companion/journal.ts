@@ -14,10 +14,10 @@ function simpleEntry(messages: ChatMessage[], language: SupportedLanguage): stri
   const said = messages
     .filter((m) => m.role === 'user')
     .slice(-3)
-    .map((m) => (m.content.length > 60 ? `${m.content.slice(0, 60)}…` : m.content));
+    .map((m) => (m.content.length > 70 ? `${m.content.slice(0, 70)}…` : m.content));
   return language === 'ckb'
-    ? `ئەمڕۆ قسەمان کرد. تۆ باسی ئەمانەت کرد: ${said.map((s) => `«${s}»`).join('، ')}.`
-    : `We talked today. You told me about: ${said.map((s) => `"${s}"`).join(', ')}.`;
+    ? `ئەمڕۆ دڵت لە دۆڵەکەدا کردەوە. باسی ئەمانەت کرد: ${said.map((s) => `«${s}»`).join('، ')}. هەنگاوێکی ئارام لەگەڵ خۆتدا بهێڵەرەوە بۆ بەیانی.`
+    : `You opened up in the valley today. You shared about ${said.map((s) => `"${s}"`).join(', ')}, taking a thoughtful pause for yourself as you look gently ahead.`;
 }
 
 /**
@@ -44,16 +44,16 @@ export async function writeJournalEntry(params: {
         .join('\n');
       const written = await callModel({
         system: [
-          `You are ${name}, an AI companion, writing a short journal entry for ${user.displayName} about the conversation below.`,
-          'Write 2 to 4 sentences addressed to them ("you"), warm and specific: what they shared, how they seemed, and one thing to remember or look forward to.',
-          'No advice lists, no headings, no long quotes from the transcript.',
+          `You are ${name}, a warm Zagros mountain spirit companion, writing today's cohesive Diary Page for ${user.displayName} from the conversation below.`,
+          'Write 3 to 5 warm sentences addressed to them ("you"), weaving together: (1) their emotional mood or energy today, (2) any people, moments, or themes they mentioned, (3) any small win or effort worth celebrating, and (4) one gentle thought or intention to carry forward.',
+          'Keep it flowing like an intimate diary note — no bullet lists, no headings, no emojis, and no long verbatim transcript quotes.',
           language === 'ckb'
             ? 'Write in natural Central Kurdish (Sorani, Arabic script).'
             : 'Write in English.',
         ].join('\n'),
         messages: [{ role: 'user', content: transcript }],
-        maxTokens: 300,
-        temperature: 0.6,
+        maxTokens: 340,
+        temperature: 0.62,
       });
       if (written.trim()) content = written.trim();
     } catch (err) {

@@ -2,6 +2,9 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   COMPANION,
+  DAILY_QUEST_COPY,
+  DailyQuest,
+  DailyQuestId,
   MemoryCategory,
   MemoryRecord,
   ValleyStats,
@@ -63,14 +66,42 @@ companionRouter.get(
     const langParsed = languageSchema.safeParse(req.query.language);
     const language = langParsed.success ? langParsed.data : user.preferredLanguage;
 
-    const moment = await dailyMomentFor(user, day, language);
-    const stats = await statsFor(user.id);
+    const dayStartMs = Date.parse(`${day}T00:00:00.000Z`);
+    const sinceIso = new Date(
+      Number.isNaN(dayStartMs) ? Date.now() - 24 * 60 * 60 * 1000 : dayStartMs - 4 * 60 * 60 * 1000,
+    ).toISOString();
+
+    const [moment, stats, messagesToday, ritualsToday, allMemories] = await Promise.all([
+      dailyMomentFor(user, day, language),
+      statsFor(user.id),
+      repo().countUserMessagesSince(user.id, sinceIso),
+      repo().countEventsSince(user.id, 'ritual_completed', sinceIso),
+      repo().listMemories(user.id),
+    ]);
+
+    const memoriesToday = allMemories.filter(
+      (m) => m.isActive && m.createdAt >= sinceIso && m.sourceMessageId !== 'onboarding_reading',
+    ).length;
+
+    const completedMap: Record<DailyQuestId, boolean> = {
+      talk: messagesToday > 0,
+      ritual: ritualsToday > 0,
+      memory: memoriesToday > 0,
+    };
+    const quests: DailyQuest[] = (['talk', 'ritual', 'memory'] as DailyQuestId[]).map((id) => ({
+      id,
+      title: DAILY_QUEST_COPY[id].title[language],
+      completed: completedMap[id],
+      energyReward: DAILY_QUEST_COPY[id].reward,
+    }));
+
     void maybeTidyProfile(user);
     res.json({
       moment,
       stats,
       earned: earnedDecorations(stats),
       next: nextDecoration(stats),
+      quests,
     });
   }),
 );

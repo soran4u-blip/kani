@@ -5,8 +5,13 @@ import { BASE_URL } from './api';
 
 export type LiveVoiceState = 'idle' | 'connecting' | 'listening' | 'speaking' | 'error';
 
-function resolveLiveWsUrl(token: string, language: SupportedLanguage): string {
-  const path = `/api/voice/live?token=${encodeURIComponent(token)}&language=${encodeURIComponent(language)}`;
+function resolveLiveWsUrl(
+  token: string,
+  language: SupportedLanguage,
+  conversationId?: string | null,
+): string {
+  const convParam = conversationId ? `&conversationId=${encodeURIComponent(conversationId)}` : '';
+  const path = `/api/voice/live?token=${encodeURIComponent(token)}&language=${encodeURIComponent(language)}${convParam}`;
   if (BASE_URL) {
     return BASE_URL.replace(/^http/i, 'ws') + path;
   }
@@ -49,13 +54,19 @@ function pcm16Base64ToFloat32(base64: string): Float32Array {
 export function useLiveVoice({
   token,
   language,
+  conversationId,
+  onTurnSaved,
 }: {
   token: string | null;
   language: SupportedLanguage;
+  conversationId?: string | null;
+  onTurnSaved?: (conversationId?: string) => void;
 }) {
   const [state, setState] = useState<LiveVoiceState>('idle');
   const [userTranscript, setUserTranscript] = useState('');
   const [assistantTranscript, setAssistantTranscript] = useState('');
+  const onTurnSavedRef = useRef(onTurnSaved);
+  onTurnSavedRef.current = onTurnSaved;
 
   const wsRef = useRef<WebSocket | null>(null);
   const inputCtxRef = useRef<AudioContext | null>(null);
@@ -149,7 +160,7 @@ export function useLiveVoice({
       source.connect(processor);
       processor.connect(inputCtx.destination);
 
-      const ws = new WebSocket(resolveLiveWsUrl(token, language));
+      const ws = new WebSocket(resolveLiveWsUrl(token, language, conversationId));
       wsRef.current = ws;
 
       processor.onaudioprocess = (e) => {
@@ -165,6 +176,7 @@ export function useLiveVoice({
             type?: string;
             text?: string;
             audio?: string;
+            conversationId?: string;
           };
           if (msg.type === 'ready') {
             readyRef.current = true;
@@ -206,6 +218,8 @@ export function useLiveVoice({
           } else if (msg.type === 'turnComplete') {
             turnFinishedRef.current = true;
             setUserTranscript('');
+          } else if (msg.type === 'turnSaved') {
+            onTurnSavedRef.current?.(msg.conversationId);
           } else if (msg.type === 'error') {
             setState('error');
           }
@@ -227,7 +241,7 @@ export function useLiveVoice({
       setState('error');
       return false;
     }
-  }, [clearPlayback, language, stop, token]);
+  }, [clearPlayback, conversationId, language, stop, token]);
 
   return useMemo(
     () => ({

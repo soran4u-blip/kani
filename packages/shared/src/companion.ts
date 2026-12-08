@@ -1,5 +1,7 @@
 import { COMPANION } from './characters.js';
 import type {
+  DailyQuest,
+  DailyQuestId,
   LocalizedText,
   PlacedValleyProp,
   RitualId,
@@ -11,6 +13,8 @@ import type {
 } from './types.js';
 
 export type {
+  DailyQuest,
+  DailyQuestId,
   PlacedValleyProp,
   RitualId,
   SpiritAccessoryId,
@@ -446,6 +450,30 @@ export function valleyEnergyFor(stats: ValleyStats): number {
   );
 }
 
+export const DAILY_QUEST_COPY: Record<
+  DailyQuestId,
+  { title: LocalizedText; reward: number }
+> = {
+  talk: {
+    title: { ckb: 'گفتوگۆ یان پەیوەندی دەنگی لەگەڵ هاوڕێ', en: 'Say hello or call Hawrê' },
+    reward: 10,
+  },
+  ritual: {
+    title: { ckb: 'چالاکییەکی ڕۆژانە تەواو بکە', en: 'Complete a daily ritual' },
+    reward: 10,
+  },
+  memory: {
+    title: { ckb: 'یادەوەری یان وێنەیەک بچێنە', en: 'Plant a memory or share a photo' },
+    reward: 10,
+  },
+};
+
+export function vitalityForQuests(quests: DailyQuest[] | undefined): number {
+  if (!quests || quests.length === 0) return 0;
+  const done = quests.filter((q) => q.completed).length;
+  return Math.min(1, done / quests.length);
+}
+
 // --- Screen text for these features --------------------------------------------
 
 export const COMPANION_STRINGS = {
@@ -612,6 +640,22 @@ export const COMPANION_STRINGS = {
   webNotifyGranted: { ckb: 'ئاگادارکردنەوەی وێبگەڕ چالاکە', en: 'Browser check-ins active' },
   testCheckinNow: { ckb: 'نموونەی ئاگادارکردنەوە تاقی بکەرەوە', en: 'Preview Check-In Notification' },
   signOut: { ckb: 'چوونەدەرەوە', en: 'Sign Out' },
+  questsTitle: { ckb: 'ئەرکەکانی ئەمڕۆ', en: 'Today’s Quests' },
+  valleyBloomLabel: { ckb: 'گەشەی دۆڵەکە: {done}/{total}', en: 'Valley Bloom: {done}/{total}' },
+  valleyBloomedToast: {
+    ckb: 'دۆڵەکەت ئەمڕۆ بە تەواوی گەشایەوە!',
+    en: 'Your valley is in full bloom today!',
+  },
+  callCompanion: { ckb: 'پەیوەندی', en: 'Call' },
+  chatAction: { ckb: 'گفتوگۆ', en: 'Chat' },
+  styleAction: { ckb: 'ڕازاندنەوە', en: 'Style' },
+  moreMenu: { ckb: 'زیاتر', en: 'More' },
+  pickSpiritColor: { ckb: 'ڕەنگی ڕۆحەکەت هەڵبژێرە', en: 'Choose your spirit color' },
+  diaryAfterTalkPrompt: {
+    ckb: 'پەڕەی ڕۆژژمێری ئەمڕۆت بنووسین؟',
+    en: 'Save today’s conversation to your Diary?',
+  },
+  diarySaveNow: { ckb: 'پاشەکەوتی بکە', en: 'Write Diary Page' },
 } satisfies Record<string, LocalizedText>;
 
 // --- Greeting and check-in text --------------------------------------------------

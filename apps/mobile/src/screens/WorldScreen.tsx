@@ -13,7 +13,9 @@ import {
 import {
   COMPANION,
   COMPANION_STRINGS,
+  DAILY_QUEST_COPY,
   DECORATION_RULES,
+  DailyQuestId,
   DecorationId,
   PROP_REACTIONS,
   SPIRIT_ACCESSORIES,
@@ -27,6 +29,7 @@ import {
   unlockedAccessories,
   valleyEnergyFor,
   valleyObjectsFor,
+  vitalityForQuests,
 } from '@kac/shared';
 import { CompanionAvatar } from '../components/CompanionAvatar';
 import { OfflineIndicator, PWAInstallButton } from '../components/PWAInstallBanner';
@@ -64,6 +67,7 @@ export function WorldScreen() {
     isRTL,
     strings,
     toggleLanguage,
+    conversation,
     memories,
     messages,
     openChat,
@@ -89,6 +93,8 @@ export function WorldScreen() {
     clearQuotaError,
     loadJournal,
     saveJournal,
+    hasUnsavedChatForDiary,
+    syncAfterLiveTurn,
     voiceStatus,
     transcribe,
     speakReplies,
@@ -98,25 +104,34 @@ export function WorldScreen() {
 
   const now = useNow();
   const hold = useHoldToTalk();
-  const live = useLiveVoice({ token, language });
+  const live = useLiveVoice({
+    token,
+    language,
+    conversationId: conversation?.id,
+    onTurnSaved: syncAfterLiveTurn,
+  });
   const { stop: stopLive } = live;
   const scrollRef = useRef<ScrollView>(null);
   const tapIdxRef = useRef(0);
+  const prevBloomRef = useRef(false);
 
-  const [quickText, setQuickText] = useState('');
   const [draft, setDraft] = useState('');
   const [pendingPhoto, setPendingPhoto] = useState<PickedPhoto | null>(null);
   const [moodOverride, setMoodOverride] = useState<SpiritMood | null>(null);
   const [spiritPulseTick, setSpiritPulseTick] = useState(0);
+  const [cameraMoved, setCameraMoved] = useState(false);
+  const [cameraResetTick, setCameraResetTick] = useState(0);
   const [openMemoryId, setOpenMemoryId] = useState<string | null>(null);
   const [openDecoration, setOpenDecoration] = useState<DecorationId | null>(null);
   const [showStyleDrawer, setShowStyleDrawer] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [shopTab, setShopTab] = useState<ShopTab>('style');
   const [showVibeCard, setShowVibeCard] = useState(false);
   const [showRituals, setShowRituals] = useState(false);
   const [showWeeklyRecap, setShowWeeklyRecap] = useState(false);
   const [soundscapeOn, setSoundscapeOn] = useState(false);
   const [hideDailyCard, setHideDailyCard] = useState(false);
+  const [dismissedDiaryPrompt, setDismissedDiaryPrompt] = useState(false);
   const [talkMode, setTalkMode] = useState(false);
   const [voiceMode, setVoiceMode] = useState<VoiceState>('off');
   const [voiceTranscript, setVoiceTranscript] = useState('');
@@ -199,6 +214,28 @@ export function WorldScreen() {
     }
   };
 
+  const quests = useMemo(() => today?.quests ?? [], [today?.quests]);
+  const doneQuests = useMemo(() => quests.filter((q) => q.completed).length, [quests]);
+  const totalQuests = quests.length || 3;
+  const vitality = useMemo(() => vitalityForQuests(quests), [quests]);
+
+  useEffect(() => {
+    const fullBloom = quests.length > 0 && doneQuests === quests.length;
+    if (fullBloom && !prevBloomRef.current) {
+      setMoodOverride('celebrate');
+      valleySoundscape.playChime('spirit');
+      flash(s.valleyBloomedToast[language]);
+      const t = setTimeout(() => setMoodOverride(null), 2600);
+      prevBloomRef.current = true;
+      return () => clearTimeout(t);
+    }
+    prevBloomRef.current = fullBloom;
+  }, [doneQuests, quests.length, language, s.valleyBloomedToast]);
+
+  useEffect(() => {
+    if (hasUnsavedChatForDiary) setDismissedDiaryPrompt(false);
+  }, [hasUnsavedChatForDiary]);
+
   const stats = useMemo(
     () =>
       today?.stats ?? {
@@ -240,15 +277,26 @@ export function WorldScreen() {
     ? [openMemory.x, 0.3, openMemory.z]
     : null;
 
-  const sceneMeta = `${VALLEY_STRINGS.seasons[season][language]} · ${VALLEY_STRINGS.times[time][language]}${newroz ? ` · ${VALLEY_STRINGS.newroz[language]}` : ''}`;
+  const bloomShort =
+    quests.length > 0
+      ? ` · ${s.valleyBloomLabel[language].replace('{done}', String(doneQuests)).replace('{total}', String(totalQuests))}`
+      : '';
+  const sceneMeta = `${VALLEY_STRINGS.seasons[season][language]} · ${VALLEY_STRINGS.times[time][language]}${newroz ? ` · ${VALLEY_STRINGS.newroz[language]}` : ''}${!inChat ? bloomShort : ''}`;
+
+  const canTalk = Boolean(voiceStatus?.canTranscribe);
+  const canLiveCall = Platform.OS === 'web' && Boolean(voiceStatus?.canLive);
 
   const handleOpenChat = async (startInTalk = false) => {
     setOpenMemoryId(null);
     setOpenDecoration(null);
     setShowStyleDrawer(false);
+    setShowMoreMenu(false);
     setTalkMode(startInTalk);
     setMoodOverride('listening');
     setTimeout(() => setMoodOverride(null), 900);
+    if (startInTalk && canLiveCall && !live.active) {
+      void live.start();
+    }
     await openChat();
   };
 
@@ -261,15 +309,10 @@ export function WorldScreen() {
     }
   };
 
-  const handleQuickSend = async () => {
-    const trimmed = quickText.trim();
-    if (!trimmed && !pendingPhoto) return;
-    const photo = pendingPhoto;
-    setQuickText('');
-    setPendingPhoto(null);
-    setTalkMode(false);
-    await openChat();
-    await sendChatMessage(trimmed, photo ?? undefined);
+  const handleQuestPress = (id: DailyQuestId) => {
+    if (id === 'talk') void handleOpenChat(true);
+    else if (id === 'ritual') handleOpenRituals();
+    else void handleNotebook();
   };
 
   const handleChatSend = async (textOverride?: string) => {
@@ -305,9 +348,6 @@ export function WorldScreen() {
     setJournalState('idle');
     flash(ok ? s.journalSaved[language] : s.journalSaveFailed[language]);
   };
-
-  const canTalk = Boolean(voiceStatus?.canTranscribe);
-  const canLiveCall = Platform.OS === 'web' && Boolean(voiceStatus?.canLive);
 
   const handleToggleLiveCall = async () => {
     if (live.active) {
@@ -386,7 +426,11 @@ export function WorldScreen() {
           decorations={today?.earned ?? []}
           placedProps={placedProps}
           spiritPulseTick={spiritPulseTick}
+          vitality={vitality}
+          resetTick={cameraResetTick}
+          onCameraMoved={setCameraMoved}
           onSpiritPress={() => {
+            setShowMoreMenu(false);
             setSpiritPulseTick((n) => n + 1);
             valleySoundscape.playChime('spirit');
             const idx = tapIdxRef.current % SPIRIT_TAP_LINES.length;
@@ -394,16 +438,19 @@ export function WorldScreen() {
             flash(SPIRIT_TAP_LINES[idx][language]);
           }}
           onObjectPress={(id) => {
+            setShowMoreMenu(false);
             setShowStyleDrawer(false);
             setOpenDecoration(null);
             setOpenMemoryId(id);
           }}
           onDecorationPress={(id) => {
+            setShowMoreMenu(false);
             setShowStyleDrawer(false);
             setOpenMemoryId(null);
             setOpenDecoration(id);
           }}
           onPropPress={(id) => {
+            setShowMoreMenu(false);
             valleySoundscape.playChime('prop');
             flash(PROP_REACTIONS[id][language]);
           }}
@@ -420,7 +467,7 @@ export function WorldScreen() {
         />
       </View>
 
-      {/* Top Floating Navigation Bar */}
+      {/* Clean 3-Zone Top Floating Navigation Bar */}
       <View style={[styles.topOverlay, isRTL && styles.rowRtl]} pointerEvents="box-none">
         <View
           style={[
@@ -439,12 +486,12 @@ export function WorldScreen() {
                   setScreen('world');
                 }}
               >
-                <Text style={[styles.navBtnText, darkSky && styles.textOnDark]}>
+                <Text style={[styles.navBtnText, darkSky && styles.textOnDark]} numberOfLines={1}>
                   {s.valleyView[language]}
                 </Text>
               </TouchableOpacity>
             ) : null}
-            <View>
+            <View style={styles.brandTextWrap}>
               <Text
                 style={[styles.brandName, darkSky && styles.textOnDark, isRTL && styles.rtlText]}
                 numberOfLines={1}
@@ -463,41 +510,9 @@ export function WorldScreen() {
           <View style={[styles.navLinks, isRTL && styles.rowRtl]}>
             {!inChat ? (
               <>
-                <TouchableOpacity style={styles.navLink} onPress={handleNotebook}>
-                  <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
-                    {strings.worldOpenNotebook}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.navLink} onPress={() => setScreen('journal')}>
-                  <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
-                    {s.journalTitle[language]}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.navLink}
-                  onPress={() => {
-                    setOpenMemoryId(null);
-                    setOpenDecoration(null);
-                    setShowStyleDrawer((v) => !v);
-                  }}
-                >
-                  <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
-                    {s.accessoriesTitle[language].replace('{name}', '').trim()}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.navLink} onPress={() => setShowVibeCard(true)}>
-                  <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
-                    {s.vibeCard[language]}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.navLink} onPress={() => setShowWeeklyRecap(true)}>
-                  <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
-                    {s.weeklyRecap[language]}
-                  </Text>
-                </TouchableOpacity>
                 {Platform.OS === 'web' && (
                   <TouchableOpacity
-                    style={styles.navLink}
+                    style={styles.navIconBtn}
                     onPress={toggleSoundscape}
                     accessibilityLabel={soundscapeOn ? s.soundscapeOn[language] : s.soundscapeOff[language]}
                   >
@@ -506,7 +521,15 @@ export function WorldScreen() {
                     </Text>
                   </TouchableOpacity>
                 )}
-                <PWAInstallButton language={language} compact />
+                <TouchableOpacity
+                  style={[styles.moreBtn, darkSky && styles.moreBtnDark]}
+                  onPress={() => setShowMoreMenu((v) => !v)}
+                  accessibilityLabel={s.moreMenu[language]}
+                >
+                  <Text style={[styles.navLinkText, darkSky && styles.textOnDark]} numberOfLines={1}>
+                    ☰ {s.moreMenu[language]}
+                  </Text>
+                </TouchableOpacity>
               </>
             ) : (
               <>
@@ -514,17 +537,17 @@ export function WorldScreen() {
                   style={styles.navLink}
                   onPress={() => setTalkMode((t) => !t)}
                 >
-                  <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
+                  <Text style={[styles.navLinkText, darkSky && styles.textOnDark]} numberOfLines={1}>
                     {talkMode ? s.exitTalkMode[language] : s.talkMode[language]}
                   </Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.navLink} onPress={toggleSpeakReplies}>
+                <TouchableOpacity style={styles.navIconBtn} onPress={toggleSpeakReplies}>
                   <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
                     {speakReplies ? '🔊' : '🔈'}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.navLink} onPress={handleSaveJournal}>
-                  <Text style={[styles.navLinkText, darkSky && styles.textOnDark]}>
+                  <Text style={[styles.navLinkText, darkSky && styles.textOnDark]} numberOfLines={1}>
                     {journalState === 'writing'
                       ? s.journalWriting[language].replace('{name}', companionName)
                       : s.saveToJournal[language]}
@@ -534,15 +557,115 @@ export function WorldScreen() {
             )}
 
             <TouchableOpacity style={styles.langSwitch} onPress={toggleLanguage}>
-              <Text style={styles.langSwitchText}>{strings.switchLanguage}</Text>
+              <Text style={styles.langSwitchText} numberOfLines={1}>
+                {strings.switchLanguage}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
       </View>
 
+      {/* More Menu Popover */}
+      {showMoreMenu && !inChat && (
+        <View style={styles.moreBackdrop} pointerEvents="box-none">
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => setShowMoreMenu(false)}
+          />
+          <View style={[styles.morePopover, isRTL ? styles.morePopoverLeft : styles.morePopoverRight]}>
+            <TouchableOpacity
+              style={[styles.moreItem, isRTL && styles.rowRtl]}
+              onPress={() => {
+                setShowMoreMenu(false);
+                void handleNotebook();
+              }}
+            >
+              <Text style={styles.moreItemText} numberOfLines={1}>
+                📓 {strings.worldOpenNotebook}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.moreItem, isRTL && styles.rowRtl]}
+              onPress={() => {
+                setShowMoreMenu(false);
+                setScreen('journal');
+              }}
+            >
+              <Text style={styles.moreItemText} numberOfLines={1}>
+                ✍️ {s.journalTitle[language]}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.moreItem, isRTL && styles.rowRtl]}
+              onPress={() => {
+                setShowMoreMenu(false);
+                handleOpenRituals();
+              }}
+            >
+              <Text style={styles.moreItemText} numberOfLines={1}>
+                🌿 {s.ritualsTitle[language]}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.moreItem, isRTL && styles.rowRtl]}
+              onPress={() => {
+                setShowMoreMenu(false);
+                setShowVibeCard(true);
+              }}
+            >
+              <Text style={styles.moreItemText} numberOfLines={1}>
+                ✨ {s.vibeCard[language]}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.moreItem, isRTL && styles.rowRtl]}
+              onPress={() => {
+                setShowMoreMenu(false);
+                setShowWeeklyRecap(true);
+              }}
+            >
+              <Text style={styles.moreItemText} numberOfLines={1}>
+                🗓️ {s.weeklyRecap[language]}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.moreItem, isRTL && styles.rowRtl]}
+              onPress={() => {
+                setShowMoreMenu(false);
+                setScreen('voice');
+              }}
+            >
+              <Text style={styles.moreItemText} numberOfLines={1}>
+                ⚙️ {s.settingsLink[language]}
+              </Text>
+            </TouchableOpacity>
+            <View style={styles.morePwaWrap}>
+              <PWAInstallButton language={language} />
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* Smooth Camera Reset Chip when orbited/zoomed */}
+      {cameraMoved && !inChat && (
+        <View style={[styles.centerCamWrap, isRTL ? styles.centerCamLeft : styles.centerCamRight]}>
+          <TouchableOpacity
+            style={styles.centerCamBtn}
+            onPress={() => setCameraResetTick((n) => n + 1)}
+          >
+            <Text style={styles.centerCamText} numberOfLines={1}>
+              ⌖ {s.resetCamera[language]}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Companion Floating Speech Bubble */}
       {notice && (
         <View style={styles.noticeWrap} pointerEvents="none">
           <View style={styles.noticeCard}>
+            <Text style={[styles.noticeSpeaker, isRTL && styles.rtlText]}>{companionName}</Text>
             <Text style={[styles.noticeText, isRTL && styles.rtlText]}>{notice}</Text>
           </View>
         </View>
@@ -768,84 +891,181 @@ export function WorldScreen() {
               </View>
             )}
 
-            {/* Daily Thought & Rituals Floating Card */}
+            {/* Post-Talk End-of-Conversation Diary Prompt */}
+            {!openMemory &&
+              !decorationRule &&
+              !showStyleDrawer &&
+              hasUnsavedChatForDiary &&
+              !dismissedDiaryPrompt && (
+                <View style={[styles.diaryPromptBanner, isRTL && styles.rowRtl]}>
+                  <Text style={[styles.diaryPromptText, isRTL && styles.rtlText]}>
+                    ✍️ {s.diaryAfterTalkPrompt[language]}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.diaryPromptCta}
+                    onPress={() => void handleSaveJournal()}
+                    disabled={journalState === 'writing'}
+                  >
+                    <Text style={styles.diaryPromptCtaText} numberOfLines={1}>
+                      {journalState === 'writing'
+                        ? s.journalWriting[language].replace('{name}', companionName)
+                        : s.diarySaveNow[language]}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.dismissBtn}
+                    onPress={() => setDismissedDiaryPrompt(true)}
+                  >
+                    <Text style={styles.dismissText}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+            {/* Daily Quests & Valley Bloom Card */}
             {!openMemory && !decorationRule && !showStyleDrawer && !hideDailyCard && (
               <View style={styles.dailyFloat}>
-                <TouchableOpacity style={styles.dailyTouch} onPress={handleOpenRituals}>
-                  {today && (
-                    <>
-                      <Text style={[styles.cardEyebrow, isRTL && styles.rtlText]}>
-                        {s.dailyLineLabel[language]}
-                      </Text>
-                      <Text style={[styles.dailyThought, isRTL && styles.rtlText]}>
-                        “{today.moment.line}”
-                      </Text>
-                    </>
-                  )}
-                  <Text style={[styles.dailyPrompt, isRTL && styles.rtlText]}>
-                    {today?.moment.activity ?? COMPANION.world.dailyActivityPrompt[language]}
+                <View style={[styles.questHeader, isRTL && styles.rowRtl]}>
+                  <Text style={[styles.cardEyebrow, isRTL && styles.rtlText]}>
+                    {s.questsTitle[language]}
                   </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.dismissBtn}
-                  onPress={() => setHideDailyCard(true)}
-                  accessibilityLabel={VALLEY_STRINGS.close[language]}
-                >
-                  <Text style={styles.dismissText}>✕</Text>
-                </TouchableOpacity>
+                  <View style={[styles.questHeaderRight, isRTL && styles.rowRtl]}>
+                    <Text style={styles.bloomStat}>
+                      {s.valleyBloomLabel[language]
+                        .replace('{done}', String(doneQuests))
+                        .replace('{total}', String(totalQuests))}
+                    </Text>
+                    <TouchableOpacity
+                      style={styles.dismissBtn}
+                      onPress={() => setHideDailyCard(true)}
+                      accessibilityLabel={VALLEY_STRINGS.close[language]}
+                    >
+                      <Text style={styles.dismissText}>▾</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <View style={styles.bloomTrack}>
+                  <View
+                    style={[
+                      styles.bloomFill,
+                      { width: `${Math.round(vitality * 100)}%` as `${number}%` },
+                    ]}
+                  />
+                </View>
+
+                {today && (
+                  <TouchableOpacity onPress={handleOpenRituals}>
+                    <Text style={[styles.dailyThought, isRTL && styles.rtlText]} numberOfLines={2}>
+                      “{today.moment.line}”
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                <View style={styles.questList}>
+                  {quests.map((q) => (
+                    <TouchableOpacity
+                      key={q.id}
+                      style={[
+                        styles.questRow,
+                        q.completed && styles.questRowDone,
+                        isRTL && styles.rowRtl,
+                      ]}
+                      onPress={() => handleQuestPress(q.id)}
+                    >
+                      <View style={[styles.questCheck, q.completed && styles.questCheckDone]}>
+                        <Text style={[styles.questCheckText, q.completed && styles.questCheckTextDone]}>
+                          {q.completed ? '✓' : ''}
+                        </Text>
+                      </View>
+                      <Text
+                        style={[
+                          styles.questTitle,
+                          q.completed && styles.questTitleDone,
+                          isRTL && styles.rtlText,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {q.title ?? DAILY_QUEST_COPY[q.id].title[language]}
+                      </Text>
+                      <Text style={styles.questReward}>
+                        +{q.energyReward ?? DAILY_QUEST_COPY[q.id].reward} ⚡
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               </View>
             )}
 
-            {/* Bottom Valley Dock */}
+            {!openMemory && !decorationRule && !showStyleDrawer && hideDailyCard && (
+              <TouchableOpacity
+                style={styles.questCollapsedBar}
+                onPress={() => setHideDailyCard(false)}
+              >
+                <Text style={styles.questCollapsedText} numberOfLines={1}>
+                  ✨ {s.questsTitle[language]} · {doneQuests}/{totalQuests} ▴
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Voice-First Tolan Bottom Thumb Dock */}
             <View style={styles.bottomDock}>
               {next && (
                 <Text
                   style={[styles.nextProgress, darkSky && styles.metaOnDark, isRTL && styles.rtlText]}
+                  numberOfLines={1}
                 >
                   {s.nextDecoration[language].replace('{item}', next.rule.name[language])} ·{' '}
                   {next.rule.howEarned[language]} ({next.have}/{next.rule.needed})
                 </Text>
               )}
 
-              <View style={[styles.composerBar, isRTL && styles.rowRtl]}>
+              <View style={[styles.thumbDock, isRTL && styles.rowRtl]}>
                 {Platform.OS === 'web' && (
                   <TouchableOpacity
-                    style={styles.iconCircle}
+                    style={styles.thumbIconBtn}
                     onPress={() => void handlePickPhoto()}
                     accessibilityLabel={s.attachPhoto[language]}
                   >
                     <Text style={styles.iconCircleText}>📷</Text>
                   </TouchableOpacity>
                 )}
+
                 <TouchableOpacity
-                  style={[styles.iconCircle, !canTalk && !canLiveCall && styles.iconCircleMuted]}
+                  style={styles.callOrbBtn}
                   onPress={() => void handleOpenChat(true)}
-                  accessibilityLabel={s.talkMode[language]}
                 >
-                  <Text style={styles.iconCircleText}>🎙️</Text>
+                  <Text style={styles.callOrbText} numberOfLines={1}>
+                    🎙️ {s.callCompanion[language]}
+                  </Text>
                 </TouchableOpacity>
 
-                <TextInput
-                  value={quickText}
-                  onChangeText={setQuickText}
-                  placeholder={strings.chatPlaceholder}
-                  placeholderTextColor={colors.textMuted}
-                  style={[styles.composerInput, isRTL && styles.rtlInput]}
-                  onSubmitEditing={handleQuickSend}
-                />
+                <TouchableOpacity
+                  style={styles.thumbActionBtn}
+                  onPress={() => void handleOpenChat(false)}
+                >
+                  <Text style={styles.thumbActionText} numberOfLines={1}>
+                    💬 {s.chatAction[language]}
+                  </Text>
+                </TouchableOpacity>
 
-                {quickText.trim() ? (
-                  <TouchableOpacity style={styles.sendPill} onPress={handleQuickSend}>
-                    <Text style={styles.sendPillText}>{strings.chatSend}</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <TouchableOpacity
-                    style={styles.sendPill}
-                    onPress={() => void handleOpenChat(false)}
+                <TouchableOpacity
+                  style={[styles.thumbActionBtn, showStyleDrawer && styles.thumbActionActive]}
+                  onPress={() => {
+                    setOpenMemoryId(null);
+                    setOpenDecoration(null);
+                    setShowStyleDrawer((v) => !v);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.thumbActionText,
+                      showStyleDrawer && styles.thumbActionTextActive,
+                    ]}
+                    numberOfLines={1}
                   >
-                    <Text style={styles.sendPillText}>{s.exitTalkMode[language]}</Text>
-                  </TouchableOpacity>
-                )}
+                    ✨ {s.styleAction[language]}
+                  </Text>
+                </TouchableOpacity>
               </View>
             </View>
           </View>
@@ -1245,13 +1465,19 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.14)',
   },
   rowRtl: { flexDirection: 'row-reverse' },
-  brandZone: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
+  brandZone: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1, minWidth: 0 },
   brandZoneRtl: { flexDirection: 'row-reverse' },
+  brandTextWrap: { flexShrink: 1, minWidth: 0 },
   brandName: { fontSize: 17, fontWeight: '700', color: colors.text },
-  metaLine: { fontSize: 12, color: colors.textMuted, marginTop: 1 },
+  metaLine: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 1,
+    fontVariant: ['tabular-nums'],
+  },
   metaOnDark: { color: 'rgba(241, 245, 249, 0.78)' },
   textOnDark: { color: '#F8FAFC' },
-  navLinks: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
+  navLinks: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 },
   navBtn: {
     minHeight: 40,
     justifyContent: 'center',
@@ -1262,6 +1488,21 @@ const styles = StyleSheet.create({
   },
   navBtnText: { fontSize: 13, fontWeight: '700', color: colors.primary },
   navLink: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 8 },
+  navIconBtn: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.sm,
+  },
+  moreBtn: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    borderRadius: radii.sm,
+    backgroundColor: 'rgba(0,0,0,0.04)',
+  },
+  moreBtnDark: { backgroundColor: 'rgba(255,255,255,0.1)' },
   navLinkText: { fontSize: 13, fontWeight: '600', color: colors.text },
   langSwitch: {
     minHeight: 40,
@@ -1274,23 +1515,73 @@ const styles = StyleSheet.create({
   langSwitchText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   rtlText: { textAlign: 'right', writingDirection: 'rtl' },
   rtlInput: { textAlign: 'right', writingDirection: 'rtl' },
+  moreBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 35,
+  },
+  morePopover: {
+    position: 'absolute',
+    top: 68,
+    minWidth: 210,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.xs,
+    gap: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  morePopoverRight: { right: spacing.md },
+  morePopoverLeft: { left: spacing.md },
+  moreItem: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.sm,
+  },
+  moreItemText: { fontSize: 14, fontWeight: '600', color: colors.text },
+  morePwaWrap: { paddingHorizontal: spacing.xs, paddingTop: 4 },
+  centerCamWrap: {
+    position: 'absolute',
+    top: 72,
+    zIndex: 18,
+  },
+  centerCamRight: { right: spacing.md },
+  centerCamLeft: { left: spacing.md },
+  centerCamBtn: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceGlass,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  centerCamText: { fontSize: 12, fontWeight: '700', color: colors.text },
   noticeWrap: {
     position: 'absolute',
-    top: 74,
+    top: 76,
     left: spacing.md,
     right: spacing.md,
     alignItems: 'center',
     zIndex: 30,
   },
   noticeCard: {
-    backgroundColor: '#FFF7E0',
-    borderRadius: radii.md,
-    borderWidth: 1,
+    maxWidth: 420,
+    backgroundColor: '#FFFDF7',
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
     borderColor: colors.gold,
     paddingHorizontal: spacing.md,
-    paddingVertical: 8,
+    paddingVertical: 10,
+    gap: 2,
   },
-  noticeText: { fontSize: 13, fontWeight: '600', color: colors.text },
+  noticeSpeaker: { fontSize: 11, fontWeight: '800', color: colors.primary },
+  noticeText: { fontSize: 14, fontWeight: '600', color: colors.text, lineHeight: 20 },
   offlineWrap: {
     position: 'absolute',
     top: 72,
@@ -1377,24 +1668,161 @@ const styles = StyleSheet.create({
   accessoryNameActive: { color: colors.primary },
   accessoryUnlock: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
 
-  dailyFloat: {
+  diaryPromptBanner: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    backgroundColor: '#EDF6F0',
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: '#9DC4AD',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    gap: spacing.sm,
+  },
+  diaryPromptText: { flex: 1, fontSize: 13, fontWeight: '700', color: colors.text },
+  diaryPromptCta: {
+    minHeight: 38,
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: radii.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  diaryPromptCtaText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+
+  dailyFloat: {
     backgroundColor: colors.surfaceGlass,
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: 'rgba(223, 177, 88, 0.7)',
-    padding: spacing.md,
-    gap: spacing.sm,
+    padding: spacing.sm + 2,
+    gap: 8,
   },
-  dailyTouch: { flex: 1, gap: 4 },
-  dailyThought: { fontSize: 14, color: colors.text, fontStyle: 'italic', lineHeight: 20 },
-  dailyPrompt: { fontSize: 15, fontWeight: '700', color: colors.primary, marginTop: 2 },
+  questHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  questHeaderRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  bloomStat: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+    fontVariant: ['tabular-nums'],
+  },
+  bloomTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(43, 102, 85, 0.14)',
+    overflow: 'hidden',
+  },
+  bloomFill: {
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: colors.gold,
+  },
+  dailyThought: { fontSize: 13, color: colors.textMuted, fontStyle: 'italic', lineHeight: 18 },
+  questList: { gap: 4 },
+  questRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: radii.sm,
+    backgroundColor: 'rgba(255,255,255,0.65)',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  questRowDone: {
+    backgroundColor: 'rgba(230, 242, 234, 0.75)',
+    borderColor: '#9DC4AD',
+  },
+  questCheck: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: colors.textMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  questCheckDone: { backgroundColor: colors.primary, borderColor: colors.primary },
+  questCheckText: { fontSize: 12, fontWeight: '800', color: colors.textMuted },
+  questCheckTextDone: { color: '#FFFFFF' },
+  questTitle: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.text },
+  questTitleDone: { color: colors.textMuted, textDecorationLine: 'line-through' },
+  questReward: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.secondary,
+    fontVariant: ['tabular-nums'],
+  },
+  questCollapsedBar: {
+    alignSelf: 'center',
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceGlass,
+    borderWidth: 1,
+    borderColor: 'rgba(223, 177, 88, 0.7)',
+  },
+  questCollapsedText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.text,
+    fontVariant: ['tabular-nums'],
+  },
   dismissBtn: { padding: 4 },
   dismissText: { fontSize: 13, color: colors.textMuted, fontWeight: '700' },
 
   bottomDock: { gap: 6 },
   nextProgress: { fontSize: 12, color: colors.text, textAlign: 'center', fontWeight: '600' },
+  thumbDock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surfaceGlass,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    gap: 8,
+  },
+  thumbIconBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  callOrbBtn: {
+    flex: 1.4,
+    minHeight: 50,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
+    borderWidth: 2,
+    borderColor: 'rgba(223, 177, 88, 0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  callOrbText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  thumbActionBtn: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  thumbActionActive: { borderColor: colors.primary, backgroundColor: '#E5F1EB' },
+  thumbActionText: { fontSize: 13, fontWeight: '700', color: colors.text },
+  thumbActionTextActive: { color: colors.primary },
   composerBar: {
     flexDirection: 'row',
     alignItems: 'center',

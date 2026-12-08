@@ -22,6 +22,15 @@ export interface PlacedValleyProp {
 
 export type RitualId = 'breathe' | 'proverb' | 'goal';
 
+export type DailyQuestId = 'talk' | 'ritual' | 'memory';
+
+export interface DailyQuest {
+  id: DailyQuestId;
+  completed: boolean;
+  title?: string;
+  energyReward?: number;
+}
+
 export interface LocalizedText {
   ckb: string;
   en: string;
