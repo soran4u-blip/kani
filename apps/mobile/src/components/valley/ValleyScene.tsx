@@ -590,7 +590,7 @@ function Stream({ p, season }: { p: ValleyPalette; season: Season }) {
       {/* River rocks */}
       {RIVER_ROCKS.map(([x, z, s], i) => (
         <mesh key={i} position={[x, 0.04, z]} scale={[s * 1.1, s * 0.65, s * 0.9]} castShadow>
-          <dodecahedronGeometry args={[0.12, 0]} />
+          <sphereGeometry args={[0.12, 16, 12]} />
           <meshStandardMaterial color="#9A9589" roughness={0.92} />
         </mesh>
       ))}
@@ -619,6 +619,15 @@ function Stream({ p, season }: { p: ValleyPalette; season: Season }) {
   );
 }
 
+/** Canopy puffs as [x, y, z, radius], from the bottom up. */
+const CANOPY_PUFFS: Array<[number, number, number, number]> = [
+  [0, 0.66, 0, 0.34],
+  [0.2, 0.78, 0.08, 0.24],
+  [-0.19, 0.8, -0.05, 0.25],
+  [0.02, 0.98, 0.02, 0.26],
+];
+const BLOSSOM_CANOPY = ['#F4B6C8', '#F9D0DC'];
+
 function Tree({
   p,
   x,
@@ -636,6 +645,9 @@ function Tree({
 }) {
   const groupRef = useRef<Group>(null);
   const currentScale = useRef(sprout ? 0.08 : scale);
+  // In spring about half the trees are in pink blossom, always the same ones.
+  const inBlossom = p.blossoms && Math.abs(Math.sin(x * 12.9898 + z * 78.233)) > 0.45;
+  const canopy = inBlossom ? BLOSSOM_CANOPY : [p.foliage, p.foliageSecondary];
 
   useFrame(({ clock }, delta) => {
     if (!groupRef.current) return;
@@ -649,33 +661,22 @@ function Tree({
     <group ref={groupRef} position={[x, 0, z]} scale={sprout ? 0.08 : scale} onClick={onPress}>
       {/* Trunk + root flare */}
       <mesh position={[0, 0.24, 0]} castShadow>
-        <cylinderGeometry args={[0.055, 0.095, 0.48, 7]} />
-        <meshStandardMaterial color="#6B4A2E" roughness={0.9} />
+        <cylinderGeometry args={[0.06, 0.1, 0.48, 12]} />
+        <meshStandardMaterial color="#8A6448" roughness={0.9} />
       </mesh>
-      {/* Layered canopy */}
-      <mesh position={[0, 0.64, 0]} castShadow>
-        <coneGeometry args={[0.42, 0.62, 7]} />
-        <meshStandardMaterial color={p.foliage} roughness={0.85} />
-      </mesh>
-      <mesh position={[0, 0.96, 0]} castShadow>
-        <coneGeometry args={[0.31, 0.56, 7]} />
-        <meshStandardMaterial color={p.foliageSecondary} roughness={0.85} />
-      </mesh>
-      {p.blossoms &&
-        [
-          [0.2, 0.75, 0.22],
-          [-0.22, 0.65, 0.15],
-          [0.05, 1.05, -0.16],
-          [-0.12, 0.92, 0.2],
-        ].map(([bx, by, bz], i) => (
-          <mesh key={i} position={[bx, by, bz]}>
-            <sphereGeometry args={[0.058, 6, 6]} />
-            <meshStandardMaterial color="#F6B9C9" roughness={0.7} />
-          </mesh>
-        ))}
+      {/* Plump clay canopy: a few soft puffs */}
+      {CANOPY_PUFFS.map(([cx, cy, cz, r], i) => (
+        <mesh key={i} position={[cx, cy, cz]} castShadow>
+          <sphereGeometry args={[r, 20, 16]} />
+          <meshStandardMaterial
+            color={i % 2 === 0 ? canopy[0] : canopy[1]}
+            roughness={0.85}
+          />
+        </mesh>
+      ))}
       {p.snowCaps && !p.blossoms && (
-        <mesh position={[0, 1.12, 0]}>
-          <coneGeometry args={[0.17, 0.28, 7]} />
+        <mesh position={[0, 1.08, 0]} scale={[1, 0.45, 1]}>
+          <sphereGeometry args={[0.24, 20, 12]} />
           <meshStandardMaterial color="#F7F9FA" roughness={0.85} />
         </mesh>
       )}
@@ -694,15 +695,15 @@ function Stone({ x, z, scale, onPress }: { x: number; z: number; scale: number; 
   return (
     <group ref={ref} position={[x, 0, z]} scale={0.1} onClick={onPress}>
       <mesh position={[0, 0.06, 0]} scale={[1.1, 0.48, 0.95]} castShadow receiveShadow>
-        <dodecahedronGeometry args={[0.2, 0]} />
+        <sphereGeometry args={[0.2, 16, 12]} />
         <meshStandardMaterial color="#AEA99E" roughness={0.92} />
       </mesh>
       <mesh position={[0.02, 0.14, -0.02]} scale={[0.75, 0.42, 0.7]} castShadow>
-        <dodecahedronGeometry args={[0.16, 0]} />
+        <sphereGeometry args={[0.16, 16, 12]} />
         <meshStandardMaterial color="#C2BDB2" roughness={0.9} />
       </mesh>
       <mesh position={[0.02, 0.19, -0.02]} scale={[0.5, 0.25, 0.5]}>
-        <dodecahedronGeometry args={[0.11, 0]} />
+        <sphereGeometry args={[0.11, 16, 12]} />
         <meshStandardMaterial color="#7BA17A" roughness={0.9} />
       </mesh>
     </group>
