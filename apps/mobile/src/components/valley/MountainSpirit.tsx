@@ -68,6 +68,9 @@ export function MountainSpirit({
   const charmOrb = useRef<Group>(null);
   const pulse = useRef(0.85);
   const smoothVoice = useRef(0);
+  const blinkClock = useRef(0);
+  const nextBlink = useRef(3.1);
+  const blinkRemaining = useRef(0);
 
   useEffect(() => {
     if (pulseTick && pulseTick > 0) {
@@ -202,9 +205,17 @@ export function MountainSpirit({
       browR.current.rotation.z = -0.08 - browTilt;
     }
 
-    // Natural blink
-    const blinkCycle = t % 3.6 < 0.12;
-    const eyeScaleY = blinkCycle
+    // Natural, irregular blinks rather than a visibly repeating timer.
+    blinkClock.current += dt;
+    if (blinkClock.current >= nextBlink.current) {
+      blinkClock.current = 0;
+      blinkRemaining.current = 0.14;
+      const variation = (Math.sin(t * 12.9898) + 1) * 0.5;
+      nextBlink.current = 2.7 + variation * 2.8;
+    }
+    blinkRemaining.current = Math.max(0, blinkRemaining.current - dt);
+    const isBlinking = blinkRemaining.current > 0;
+    const eyeScaleY = isBlinking
       ? 0.1
       : mood === 'sleepy'
         ? 0.48
