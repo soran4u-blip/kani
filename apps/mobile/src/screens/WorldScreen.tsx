@@ -98,6 +98,8 @@ export function WorldScreen() {
     completeRitual,
     quota,
     quotaError,
+    chatError,
+    clearChatError,
     clearQuotaError,
     loadJournal,
     saveJournal,
@@ -382,7 +384,12 @@ export function WorldScreen() {
     setDraft('');
     if (!textOverride) setPendingPhoto(null);
     setVoiceTranscript('');
-    await sendChatMessage(content, photo ?? undefined);
+    const sent = await sendChatMessage(content, photo ?? undefined);
+    if (!sent && !textOverride) {
+      // Give the unsent text and photo back, so trying again is one tap.
+      setDraft((current) => current || content);
+      if (photo) setPendingPhoto((current) => current ?? photo);
+    }
   };
 
   const handleOpenRituals = () => {
@@ -1238,6 +1245,18 @@ export function WorldScreen() {
           pointerEvents="box-none"
         >
           <View style={styles.chatSheet}>
+            {chatError && (
+              <View style={[styles.quotaBanner, isRTL && styles.rowRtl]}>
+                <Text style={[styles.quotaBannerText, isRTL && styles.rtlText]}>{chatError}</Text>
+                <TouchableOpacity
+                  style={styles.quotaUpgradeBtn}
+                  onPress={clearChatError}
+                  accessibilityLabel={language === 'ckb' ? 'داخستن' : 'Dismiss'}
+                >
+                  <Text style={styles.quotaUpgradeText}>{language === 'ckb' ? 'باشە' : 'OK'}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
             {(quotaError || (quota && quota.usedToday >= quota.dailyLimit)) && (
               <View style={[styles.quotaBanner, isRTL && styles.rowRtl]}>
                 <Text style={[styles.quotaBannerText, isRTL && styles.rtlText]}>

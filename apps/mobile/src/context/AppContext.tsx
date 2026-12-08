@@ -103,6 +103,11 @@ function homeScreenFor(user: UserProfile): ScreenName {
   return user.readingArchetype ? 'match' : 'reading';
 }
 
+/** The request never got an answer from the server (offline, wrong address, server down). */
+function isUnreachable(err: unknown): boolean {
+  return !(err instanceof ApiError);
+}
+
 function parseApiError(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
     try {
@@ -146,6 +151,9 @@ interface AppContextValue {
   subscription: SubscriptionRecord | null;
   quota: UsageQuota | null;
   quotaError: string | null;
+  /** A chat message that could not be sent, shown above the chat until dismissed. */
+  chatError: string | null;
+  clearChatError: () => void;
   clearQuotaError: () => void;
   registerUser: (
     displayName: string,
@@ -195,7 +203,7 @@ interface AppContextValue {
   sendChatMessage: (
     text: string,
     image?: { base64: string; mimeType: string; dataUrl: string },
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   loadMemories: () => Promise<void>;
   addMemory: (content: string) => Promise<void>;
   updateMemory: (id: string, content: string) => Promise<void>;
@@ -224,6 +232,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [subscription, setSubscription] = useState<SubscriptionRecord | null>(null);
   const [quota, setQuota] = useState<UsageQuota | null>(null);
   const [quotaError, setQuotaError] = useState<string | null>(null);
+  const [chatError, setChatError] = useState<string | null>(null);
   const [today, setToday] = useState<TodayResponse | null>(null);
   const [journal, setJournal] = useState<JournalEntry[]>([]);
   const [hasUnsavedChatForDiary, setHasUnsavedChatForDiary] = useState(false);
@@ -410,22 +419,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
         return parseApiError(err, 'Could not register');
       }
-      // Network offline preview fallback
-      setUserState({
-        id: 'local_user',
-        displayName,
-        ...(email ? { email } : {}),
-        preferredLanguage: language,
-        isAdultVerified: true,
-        aiDisclosureAccepted: true,
-        memoryPaused: false,
-        notificationsEnabled: false,
-        onboardingCompleted: false,
-        checkinHour: 20,
-        createdAt: new Date().toISOString(),
-      });
-      setScreen('reading');
-      return null;
+      if (isUnreachable(err)) return COMPANION_STRINGS.serverUnreachable[language];
+      return parseApiError(err, 'Could not register');
     }
   };
 
@@ -447,6 +442,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setScreen(homeScreenFor(res.user));
       return null;
     } catch (err) {
+      if (isUnreachable(err)) return COMPANION_STRINGS.serverUnreachable[language];
       return parseApiError(err, COMPANION_STRINGS.authInvalidCredentials[language]);
     }
   };
@@ -960,19 +956,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const clearLastPlantedMemory = () => setLastPlantedMemory(null);
   const clearQuotaError = () => setQuotaError(null);
+  const clearChatError = () => setChatError(null);
 
   const sendChatMessage = async (
     text: string,
     image?: { base64: string; mimeType: string; dataUrl: string },
   ) => {
     const trimmed = text.trim() || (image ? COMPANION_STRINGS.photoMessageFallback[language] : '');
-    if (!trimmed) return;
+    if (!trimmed) return false;
 
     const conv = conversationRef.current;
     setSendingMessage(true);
     setQuotaError(null);
+    setChatError(null);
     try {
-      if (token && conv) {
+      if (!token || !conv) {
+        setChatError(COMPANION_STRINGS.serverUnreachable[language]);
+        return false;
+      }
+      {
         try {
           const res = await api.sendMessage(
             token,
@@ -1002,7 +1004,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
           void loadToday();
           if (speakReplies) speak(res.assistantMessage.content);
-          return;
+          return true;
         } catch (err) {
           if (err instanceof ApiError && err.status === 429) {
             try {
@@ -1012,35 +1014,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               // ignore
             }
             setQuotaError(COMPANION_STRINGS.dailyLimitReached[language]);
-            return;
+            return false;
           }
-          // fallback below for network failure
+          setChatError(
+            isUnreachable(err)
+              ? COMPANION_STRINGS.serverUnreachable[language]
+              : COMPANION_STRINGS.replyFailed[language].replace('{name}', companionName),
+          );
+          return false;
         }
       }
 
-      const now = new Date().toISOString();
-      const userMsg: ChatMessage = {
-        id: `local_u_${Date.now()}`,
-        conversationId: 'local_conv',
-        role: 'user',
-        content: trimmed,
-        ...(image ? { imageDataUrl: image.dataUrl } : {}),
-        createdAt: now,
-      };
-      const replyText =
-        language === 'ckb'
-          ? `زۆر سوپاس بۆ هاوبەشیکردنت! لە دۆخی ئۆفلایندا من (${companionName}) گوێت لێ دەگرم.`
-          : `Thank you for sharing! In offline preview mode, I (${companionName}) am listening.`;
-      const aiMsg: ChatMessage = {
-        id: `local_a_${Date.now() + 1}`,
-        conversationId: 'local_conv',
-        role: 'assistant',
-        content: replyText,
-        createdAt: now,
-      };
-      setMessages((prev) => [...prev, userMsg, aiMsg]);
-      setHasUnsavedChatForDiary(true);
-      void loadToday();
     } finally {
       setSendingMessage(false);
     }
@@ -1164,6 +1148,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       subscription,
       quota,
       quotaError,
+      chatError,
+      clearChatError,
       clearQuotaError,
       registerUser,
       loginUser,
@@ -1218,6 +1204,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       subscription,
       quota,
       quotaError,
+      chatError,
+      clearChatError,
       booting,
       screen,
       language,

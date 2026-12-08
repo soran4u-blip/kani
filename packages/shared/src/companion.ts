@@ -865,6 +865,14 @@ export const COMPANION_STRINGS = {
     en: 'Optional — sync & recover your valley across devices',
   },
   signInButton: { ckb: 'چوونەژوورەوە', en: 'Sign In' },
+  serverUnreachable: {
+    ckb: 'ناتوانین بگەینە سێرڤەرەکە. پەیوەندیی ئینتەرنێتەکەت بپشکنە و دووبارە هەوڵ بدەرەوە.',
+    en: "Can't reach the server. Check your connection and try again.",
+  },
+  replyFailed: {
+    ckb: '{name} ئێستا نەیتوانی وەڵام بداتەوە. تکایە دووبارە هەوڵ بدەرەوە.',
+    en: "{name} couldn't answer just now. Please try again.",
+  },
   authInvalidCredentials: {
     ckb: 'ئیمەیڵ یان وشەی نهێنی هەڵەیە.',
     en: 'Invalid email or password.',
