@@ -17,14 +17,24 @@ export function repo(): Repository {
 }
 
 /**
- * Connects to PostgreSQL when DATABASE_URL is set. Outside production, a failed
- * connection falls back to in-memory storage so local development keeps working.
+ * Connects to PostgreSQL when DATABASE_URL is set. Outside production, a missing
+ * or failed database falls back to in-memory storage so local development keeps
+ * working. In production that would silently lose every user's data on restart,
+ * so it stops instead, unless ALLOW_MEMORY_STORAGE=true.
  */
 export async function initRepository(): Promise<Repository> {
-  if (!config.databaseUrl) {
-    console.warn('[DB] DATABASE_URL is empty: using in-memory storage (data is lost on restart).');
+  const useMemory = (reason: string): Repository => {
+    if (config.nodeEnv === 'production' && !config.allowMemoryStorage) {
+      throw new Error(
+        `[DB] Cannot use PostgreSQL in production: ${reason}\n` +
+          '     Fix DATABASE_URL, or set ALLOW_MEMORY_STORAGE=true for a demo where losing data is fine.',
+      );
+    }
+    console.warn(`[DB] ${reason}\n     Using in-memory storage: data is lost on restart.`);
     return current;
-  }
+  };
+
+  if (!config.databaseUrl) return useMemory('DATABASE_URL is empty.');
 
   let prisma: PrismaClient | null = null;
   try {
@@ -37,10 +47,7 @@ export async function initRepository(): Promise<Repository> {
   } catch (err) {
     if (prisma) await prisma.$disconnect().catch(() => undefined);
     const reason = err instanceof Error ? err.message.split('\n').filter(Boolean).pop() : String(err);
-    console.warn(
-      `[DB] Could not use PostgreSQL (${reason}).\n` +
-        '     Falling back to in-memory storage: data is lost on restart.',
-    );
+    return useMemory(`Could not use PostgreSQL (${reason}). Is it running, and has "npm run db:migrate" been run?`);
   }
   return current;
 }

@@ -1,6 +1,9 @@
+import { timingSafeEqual } from 'node:crypto';
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { config } from '../config.js';
+import { config, DEV_ADMIN_KEYS } from '../config.js';
+
+const LOOPBACK = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
 
 export interface AuthPayload {
   userId: string;
@@ -42,8 +45,16 @@ export function requireAdmin(
   next: NextFunction,
 ): void {
   const key = req.headers['x-admin-key'];
-  if (key !== config.adminApiKey) {
+  const expected = Buffer.from(config.adminApiKey);
+  const given = Buffer.from(typeof key === 'string' ? key : '');
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
     res.status(403).json({ error: 'Admin access denied' });
+    return;
+  }
+  // The server listens on the whole network and the default key is public, so
+  // with that key only this computer may use the admin routes.
+  if (DEV_ADMIN_KEYS.includes(config.adminApiKey) && !LOOPBACK.includes(req.socket.remoteAddress ?? '')) {
+    res.status(403).json({ error: 'Set ADMIN_API_KEY to use the admin API from another device' });
     return;
   }
   next();

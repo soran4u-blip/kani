@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express, { NextFunction, Request, Response } from 'express';
-import { config } from './config.js';
+import { assertProductionSecrets, config } from './config.js';
 import { initRepository, repo } from './db/index.js';
 import { authRouter } from './modules/auth/routes.js';
 import { charactersRouter } from './modules/characters/routes.js';
@@ -76,6 +76,7 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 async function start() {
+  assertProductionSecrets();
   const storage = await initRepository();
   app.listen(config.port, '0.0.0.0', () => {
     console.log(

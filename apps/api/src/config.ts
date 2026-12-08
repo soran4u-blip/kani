@@ -20,6 +20,11 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET ?? 'dev-kurdish-companion-secret',
   adminApiKey: process.env.ADMIN_API_KEY ?? 'dev-admin-key',
   databaseUrl: process.env.DATABASE_URL ?? '',
+  /**
+   * Production refuses to run on in-memory storage (every user's data would be
+   * lost on restart) unless this is set to `true`, e.g. for a throwaway demo.
+   */
+  allowMemoryStorage: process.env.ALLOW_MEMORY_STORAGE === 'true',
   ai: {
     provider: aiProvider,
     apiKey: aiApiKey,
@@ -44,3 +49,26 @@ export const config = {
     ttsModel: process.env.VOICE_TTS_MODEL || 'gpt-4o-mini-tts',
   },
 };
+
+/** Placeholder secrets from the code and .env.example; never valid in production. */
+export const DEV_ADMIN_KEYS = ['dev-admin-key'];
+const DEV_JWT_SECRETS = ['dev-kurdish-companion-secret', 'change-me-in-production-kurdish-companion-secret'];
+
+/**
+ * Stops a production server from starting with placeholder secrets: anyone who
+ * knows them (they are in the public repo) could sign in as any user or open
+ * the admin panel.
+ */
+export function assertProductionSecrets(): void {
+  if (config.nodeEnv !== 'production') return;
+  const problems: string[] = [];
+  if (DEV_JWT_SECRETS.includes(config.jwtSecret) || config.jwtSecret.length < 32) {
+    problems.push('JWT_SECRET must be set to a random value of at least 32 characters');
+  }
+  if (DEV_ADMIN_KEYS.includes(config.adminApiKey) || config.adminApiKey.length < 16) {
+    problems.push('ADMIN_API_KEY must be set to a random value of at least 16 characters');
+  }
+  if (problems.length) {
+    throw new Error(`[config] Refusing to start in production:\n  - ${problems.join('\n  - ')}`);
+  }
+}

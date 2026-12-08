@@ -79,7 +79,9 @@ Finishing sets `onboardingCompleted`. A user who leaves partway returns to the s
 
 ## Storage
 
-The API stores everything in PostgreSQL through Prisma. If `DATABASE_URL` is empty, or the database can't be reached (outside production), it falls back to in-memory storage and logs a warning; that data is lost on restart. `GET /health` shows which one is in use (`"storage": "postgres"` or `"memory"`).
+The API stores everything in PostgreSQL through Prisma. In development, if `DATABASE_URL` is empty or the database can't be reached, it falls back to in-memory storage and logs a warning; that data is lost on restart. In production (`NODE_ENV=production`) it refuses to start instead, unless `ALLOW_MEMORY_STORAGE=true`. `GET /health` shows which one is in use (`"storage": "postgres"` or `"memory"`).
+
+In production the API also refuses to start while `JWT_SECRET` or `ADMIN_API_KEY` still has a placeholder value, because those values are public in this repository. The server listens on every network interface (so phones and hosting platforms can reach it); while `ADMIN_API_KEY` is the default `dev-admin-key`, the admin API only answers requests from the computer it runs on.
 
 To use PostgreSQL:
 1. Install and start PostgreSQL, and create the database named in `DATABASE_URL`.
