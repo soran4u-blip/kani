@@ -143,6 +143,7 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
   ].join('\n\n');
 
   const voiceName = GEMINI_LIVE_VOICES[user.voiceId ?? 'warm'] ?? 'Kore';
+  let closed = false;
   let pendingUserText = '';
   let pendingAssistantText = '';
   let flushQueue = Promise.resolve();
