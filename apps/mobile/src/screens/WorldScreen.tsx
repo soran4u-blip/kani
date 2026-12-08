@@ -1162,8 +1162,8 @@ export function WorldScreen() {
                   style={[styles.nextProgress, darkSky && styles.metaOnDark, isRTL && styles.rtlText]}
                   numberOfLines={1}
                 >
-                  {s.nextDecoration[language].replace('{item}', next.rule.name[language])} ·{' '}
-                  {next.rule.howEarned[language]} ({next.have}/{next.rule.needed})
+                  {s.nextDecoration[language].replace('{item}', next.rule.name[language])} —{' '}
+                  {next.rule.howEarned[language]} ({language === 'ckb' ? `${next.have} لە ${next.rule.needed}` : `${next.have} of ${next.rule.needed}`})
                 </Text>
               )}
 
