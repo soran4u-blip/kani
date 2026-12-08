@@ -72,7 +72,7 @@ export function PaywallScreen() {
               key={plan.tier}
               style={[styles.card, isActive ? styles.cardActive : styles.cardMuted]}
               onPress={() => void choose(plan.tier)}
-              disabled={Boolean(saving)}
+              disabled={Boolean(saving) || plan.tier !== 'free'}
             >
               <View style={[styles.cardHeader, isRTL && styles.rowRtl]}>
                 <View>
@@ -87,9 +87,11 @@ export function PaywallScreen() {
                   <Text style={[styles.stateText, isActive && styles.stateTextActive]}>
                     {isBusy
                       ? '...'
-                      : isActive
-                        ? s.activePlan[language]
-                        : s.selectPlan[language]}
+                      : plan.tier !== 'free'
+                        ? language === 'ckb' ? 'بەم زووانە' : 'Coming soon'
+                        : isActive
+                          ? s.activePlan[language]
+                          : s.selectPlan[language]}
                   </Text>
                 </View>
               </View>
