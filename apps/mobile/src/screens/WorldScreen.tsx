@@ -140,7 +140,8 @@ export function WorldScreen() {
   const [showRituals, setShowRituals] = useState(false);
   const [showWeeklyRecap, setShowWeeklyRecap] = useState(false);
   const [soundscapeOn, setSoundscapeOn] = useState(false);
-  const [hideDailyCard, setHideDailyCard] = useState(false);
+  // Keep the landscape and Hawrê unobstructed on first entry; daily details stay one tap away.
+  const [hideDailyCard, setHideDailyCard] = useState(true);
   const [dismissedDiaryPrompt, setDismissedDiaryPrompt] = useState(false);
   const [talkMode, setTalkMode] = useState(false);
   const [voiceMode, setVoiceMode] = useState<VoiceState>('off');
