@@ -68,6 +68,9 @@ export function MountainSpirit({
   const charmOrb = useRef<Group>(null);
   const pulse = useRef(0.85);
   const smoothVoice = useRef(0);
+  const blinkClock = useRef(0);
+  const nextBlink = useRef(3.1);
+  const blinkRemaining = useRef(0);
 
   useEffect(() => {
     if (pulseTick && pulseTick > 0) {
@@ -96,6 +99,7 @@ export function MountainSpirit({
     let headBob = 0;
     let tilt = 0;
     let headTiltX = 0;
+    let headTiltZ = 0;
     let lookY = 0;
     let glowStrength = 0.6 + Math.sin(t * 1.2) * 0.08 + tapWave * 0.6;
     let cheekOpacity = 0.44 + tapWave * 0.3;
@@ -168,7 +172,9 @@ export function MountainSpirit({
       armRRotZ = -0.12;
       browLift = -0.015;
     } else {
+      // Small, slow head movements make idle feel attentive without becoming distracting.
       lookY = Math.sin(t * 0.38) * 0.26;
+      headTiltZ = Math.sin(t * 0.31) * 0.025;
     }
 
     root.current.position.y += (y - root.current.position.y) * lerpK;
@@ -182,6 +188,7 @@ export function MountainSpirit({
     head.current.position.y = 0.42 + headBob;
     head.current.rotation.y += (lookY - head.current.rotation.y) * lerpK;
     head.current.rotation.x += (headTiltX - head.current.rotation.x) * lerpK;
+    head.current.rotation.z += (headTiltZ - head.current.rotation.z) * lerpK;
 
     if (armL.current && armR.current) {
       armL.current.rotation.z += (armLRotZ - armL.current.rotation.z) * lerpK;
@@ -191,8 +198,9 @@ export function MountainSpirit({
 
     if (earL.current && earR.current) {
       const earBase = mood === 'sleepy' ? 0.65 : mood === 'celebrate' ? 0.22 : 0.4;
-      earL.current.rotation.z += (earBase - earL.current.rotation.z) * lerpK;
-      earR.current.rotation.z += (-earBase - earR.current.rotation.z) * lerpK;
+      const earSway = mood === 'idle' ? Math.sin(t * 1.25) * 0.035 : 0;
+      earL.current.rotation.z += (earBase + earSway - earL.current.rotation.z) * lerpK;
+      earR.current.rotation.z += (-earBase - earSway - earR.current.rotation.z) * lerpK;
     }
 
     if (browL.current && browR.current) {
@@ -202,9 +210,17 @@ export function MountainSpirit({
       browR.current.rotation.z = -0.08 - browTilt;
     }
 
-    // Natural blink
-    const blinkCycle = t % 3.6 < 0.12;
-    const eyeScaleY = blinkCycle
+    // Natural, irregular blinks rather than a visibly repeating timer.
+    blinkClock.current += dt;
+    if (blinkClock.current >= nextBlink.current) {
+      blinkClock.current = 0;
+      blinkRemaining.current = 0.14;
+      const variation = (Math.sin(t * 12.9898) + 1) * 0.5;
+      nextBlink.current = 2.7 + variation * 2.8;
+    }
+    blinkRemaining.current = Math.max(0, blinkRemaining.current - dt);
+    const isBlinking = blinkRemaining.current > 0;
+    const eyeScaleY = isBlinking
       ? 0.1
       : mood === 'sleepy'
         ? 0.48
@@ -219,8 +235,8 @@ export function MountainSpirit({
       leftPupil.current?.position.set(-0.14, 0.055, 0.43);
       rightPupil.current?.position.set(0.12, 0.055, 0.43);
     } else if (mood === 'idle') {
-      const px = Math.sin(t * 0.6) * 0.012;
-      const py = Math.cos(t * 0.45) * 0.008;
+      const px = Math.sin(t * 0.42) * 0.022;
+      const py = Math.cos(t * 0.33) * 0.014;
       leftPupil.current?.position.set(-0.13 + px, 0.03 + py, 0.43);
       rightPupil.current?.position.set(0.13 + px, 0.03 + py, 0.43);
     } else {
