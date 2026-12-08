@@ -32,6 +32,10 @@ model User {
   placedProps          Json?
   /// Structured Plans, Goals & Lists synced across devices.
   planItems            Json?
+  /// Number of Zagros Valley story chapters unlocked.
+  storyChapter         Int              @default(0)
+  /// Last local day (YYYY-MM-DD) the user discussed a Zagros story.
+  storyLastDay         String?
   /// Local hour (0-23) for the daily check-in.
   checkinHour          Int              @default(20)
   /// Short profile of the user, rewritten by the nightly memory tidy.

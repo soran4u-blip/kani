@@ -16,6 +16,7 @@ import { newId, repo } from '../../db/index.js';
 import type { AuthPayload } from '../../middleware/auth.js';
 import { getGeminiV1BetaClient } from '../ai/geminiClient.js';
 import { buildCharacterSystemPrompt } from '../ai/promptBuilder.js';
+import { extractPlanActions } from '../memory/planExtractor.js';
 
 const GEMINI_LIVE_VOICES: Record<string, string> = {
   warm: 'Kore',
@@ -83,6 +84,7 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
       new Date().toISOString().slice(0, 10),
       language,
       companionNameFor(user, language),
+      user.storyChapter ?? 0,
     ),
   });
 
@@ -157,8 +159,24 @@ async function handleLiveClient(clientWs: WebSocket, url: URL): Promise<void> {
         }
         if (batch.length > 0) {
           await repo().appendMessages(convId, batch, now);
+          let planUpdated = false;
+          if (userText) {
+            const latestUser = (await repo().getUser(user.id)) ?? user;
+            const planRes = await extractPlanActions({
+              userMessage: userText,
+              existingPlans: latestUser.planItems ?? [],
+              language,
+              userName: latestUser.displayName,
+            });
+            if (planRes.changed) {
+              await repo().updateUser(user.id, { planItems: planRes.next });
+              planUpdated = true;
+            }
+          }
           if (!closed && clientWs.readyState === WebSocket.OPEN) {
-            clientWs.send(JSON.stringify({ type: 'turnSaved', conversationId: convId }));
+            clientWs.send(
+              JSON.stringify({ type: 'turnSaved', conversationId: convId, planUpdated }),
+            );
           }
         }
       })

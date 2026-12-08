@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "User" ADD COLUMN "storyChapter" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "User" ADD COLUMN "storyLastDay" TEXT;

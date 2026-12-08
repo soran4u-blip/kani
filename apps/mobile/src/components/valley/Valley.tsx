@@ -33,6 +33,8 @@ interface ValleyProps {
   onPropPress?: (id: ValleyPropId) => void;
   spiritPulseTick?: number;
   vitality?: number;
+  storyChapters?: number;
+  getVoiceLevel?: () => number;
   resetTick?: number;
   onCameraMoved?: (moved: boolean) => void;
   /** Shown instead of the 3D valley when the device cannot draw it. */

@@ -197,6 +197,7 @@ export const api = {
       userMessage: ChatMessage;
       assistantMessage: ChatMessage;
       createdMemories: MemoryRecord[];
+      updatedPlanItems?: PlanItem[];
       providerUsed: string;
       quota?: UsageQuota;
     }>(
@@ -268,6 +269,14 @@ export const api = {
   ) {
     return request<{ ok: boolean; memory?: MemoryRecord }>(
       '/api/companion/ritual',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token,
+    );
+  },
+
+  storyReply(token: string, payload: { day: string; language: SupportedLanguage }) {
+    return request<{ user: UserProfile; story: CompanionStory; advanced: boolean }>(
+      '/api/companion/story-reply',
       { method: 'POST', body: JSON.stringify(payload) },
       token,
     );

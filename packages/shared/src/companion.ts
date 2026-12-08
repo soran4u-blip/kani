@@ -14,6 +14,8 @@ import type {
   SupportedLanguage,
   UserProfile,
   ValleyPropId,
+  VibeCardSnapshot,
+  VibeCompareResult,
   VibeDimension,
   VibeDimensionId,
 } from './types.js';
@@ -29,6 +31,8 @@ export type {
   SpiritAccessoryId,
   SpiritColorId,
   ValleyPropId,
+  VibeCardSnapshot,
+  VibeCompareResult,
   VibeDimension,
   VibeDimensionId,
 };
@@ -535,12 +539,16 @@ export function computeVibeDimensions(params: {
 
 export const ZAGROS_STORIES: Array<{
   id: string;
+  keepsakeEmoji: string;
+  keepsakeName: LocalizedText;
   title: LocalizedText;
   body: LocalizedText;
   question: LocalizedText;
 }> = [
   {
     id: 'pomegranate_stream',
+    keepsakeEmoji: '🌺',
+    keepsakeName: { ckb: 'گوڵی هەناری کێوی', en: 'Wild Pomegranate Blossom' },
     title: { ckb: 'هەناری کێوی لای جۆگەکە', en: 'Wild Pomegranate by the Stream' },
     body: {
       ckb: 'ئەمڕۆ {name} لە تەنیشت جۆگە شینەکەوە داری هەنارێکی کێوی دۆزییەوە کە سێ گوڵی سووری تازەی گرتبوو.',
@@ -553,6 +561,8 @@ export const ZAGROS_STORIES: Array<{
   },
   {
     id: 'shepherd_bell',
+    keepsakeEmoji: '🔔',
+    keepsakeName: { ckb: 'زەنگۆڵەی مسی شوان', en: 'Copper Shepherd Bell' },
     title: { ckb: 'زەنگۆڵە مسییەکەی شوان', en: 'The Shepherd’s Copper Bell' },
     body: {
       ckb: '{name} لە کاتی گەڕان بە چیاکەدا زەنگۆڵەیەکی بچووکی مسی دۆزییەوە و لە سەر دیواری چایخانەکە هەڵیواسی تا خاوەنەکەی بیدۆزێتەوە.',
@@ -565,6 +575,8 @@ export const ZAGROS_STORIES: Array<{
   },
   {
     id: 'cedar_tea',
+    keepsakeEmoji: '🫖',
+    keepsakeName: { ckb: 'قۆری چای هێل', en: 'Cardamom Tea Pot' },
     title: { ckb: 'چای دارستان پێش باران', en: 'Cedar Tea Before the Rain' },
     body: {
       ckb: 'هەورەکان سەر لوتکەی چیاکەیان گرتووە و {name} چایەکی گەرمی بە هێل لێناوە تا پێکەوە گوێ لە دەنگی باران بگرن.',
@@ -577,6 +589,8 @@ export const ZAGROS_STORIES: Array<{
   },
   {
     id: 'firefly_tune',
+    keepsakeEmoji: '✨',
+    keepsakeName: { ckb: 'فانۆسی ئەستێرۆکە', en: 'Firefly Lantern' },
     title: { ckb: 'ئاوازی ئەستێرۆکەکانی ئێوارە', en: 'The Fireflies’ Evening Tune' },
     body: {
       ckb: 'ئێوارەی ڕابردوو، کۆمەڵێک ئەستێرۆک لە دەوری {name} کۆبوونەوە وەک ئەوەی چاوەڕێی چیرۆکێکی نوێ بن پێش خەوتن.',
@@ -589,6 +603,8 @@ export const ZAGROS_STORIES: Array<{
   },
   {
     id: 'warm_nan',
+    keepsakeEmoji: '🌾',
+    keepsakeName: { ckb: 'چەپکە گوڵی بەرەبەیان', en: 'Dawn Wildflower Bundle' },
     title: { ckb: 'بۆنی نانی گەرمی بەرەبەیان', en: 'Warm Nan at Dawn' },
     body: {
       ckb: '{name} زوو هەستا و تەنها بۆ خۆشی، گوڵە کێوییەکانی لە گۆشەی خوێندنەوەی دۆڵەکەدا ڕێکخست پێش هاتنەوەت.',
@@ -601,6 +617,8 @@ export const ZAGROS_STORIES: Array<{
   },
   {
     id: 'bridge_stones',
+    keepsakeEmoji: '🪨',
+    keepsakeName: { ckb: 'بەردە نەخشاوەکە', en: 'Carved River Stone' },
     title: { ckb: 'نەخشی سەر پردە تەختەییەکە', en: 'Carvings by the Wooden Bridge' },
     body: {
       ckb: '{name} بە وردی سەیری نەخشە کۆنەکانی سەر بەردی لای پردەکەی کرد و بیری لەوە کردەوە چەند مرۆڤ پێش ئێمە پێیدا تێپەڕیون.',
@@ -617,17 +635,138 @@ export function storyOfDayFor(
   day: string,
   language: SupportedLanguage,
   companionName: string,
+  storyChapter?: number,
 ): CompanionStory {
-  let h = 0;
-  for (const ch of day) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
-  const raw = ZAGROS_STORIES[h % ZAGROS_STORIES.length];
+  let idx: number;
+  if (typeof storyChapter === 'number' && storyChapter >= 0) {
+    idx = storyChapter % ZAGROS_STORIES.length;
+  } else {
+    let h = 0;
+    for (const ch of day) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
+    idx = h % ZAGROS_STORIES.length;
+  }
+  const raw = ZAGROS_STORIES[idx];
   const sub = (text: string) => text.split('{name}').join(companionName);
   return {
     id: raw.id,
     title: sub(raw.title[language]),
     body: sub(raw.body[language]),
     question: sub(raw.question[language]),
+    chapter: idx + 1,
+    totalChapters: ZAGROS_STORIES.length,
+    keepsakeEmoji: raw.keepsakeEmoji,
+    keepsakeName: raw.keepsakeName[language],
+    unlockedCount: Math.max(0, storyChapter ?? 0),
   };
+}
+
+function toBase64Url(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/u, '');
+}
+
+function fromBase64Url(b64: string): string | null {
+  try {
+    const padded = b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4);
+    const bin = atob(padded);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+export function encodeVibeCode(snapshot: VibeCardSnapshot): string {
+  const payload = {
+    u: snapshot.userName.slice(0, 32),
+    c: snapshot.companionName.slice(0, 24),
+    a: snapshot.archetype ?? 'calm',
+    s: snapshot.spiritColor,
+    d: [
+      snapshot.scores.spark ?? 50,
+      snapshot.scores.calm ?? 50,
+      snapshot.scores.roots ?? 50,
+      snapshot.scores.curiosity ?? 50,
+      snapshot.scores.drive ?? 50,
+    ],
+  };
+  return `KAC1-${toBase64Url(JSON.stringify(payload))}`;
+}
+
+export function decodeVibeCode(code: string): VibeCardSnapshot | null {
+  const trimmed = code.trim();
+  if (!trimmed.startsWith('KAC1-')) return null;
+  const raw = fromBase64Url(trimmed.slice(5));
+  if (!raw) return null;
+  try {
+    const p = JSON.parse(raw) as {
+      u?: unknown;
+      c?: unknown;
+      a?: unknown;
+      s?: unknown;
+      d?: unknown;
+    };
+    if (typeof p.u !== 'string' || typeof p.c !== 'string' || !Array.isArray(p.d) || p.d.length < 5) {
+      return null;
+    }
+    const clamp = (n: unknown) =>
+      Math.max(0, Math.min(100, Math.round(typeof n === 'number' && Number.isFinite(n) ? n : 50)));
+    const validColors: SpiritColorId[] = ['sage', 'sky', 'rose', 'amber', 'lavender'];
+    const spiritColor: SpiritColorId =
+      typeof p.s === 'string' && (validColors as string[]).includes(p.s)
+        ? (p.s as SpiritColorId)
+        : 'sage';
+    return {
+      userName: p.u.trim() || 'Friend',
+      companionName: p.c.trim() || 'Hawrê',
+      archetype: typeof p.a === 'string' ? p.a : undefined,
+      spiritColor,
+      scores: {
+        spark: clamp(p.d[0]),
+        calm: clamp(p.d[1]),
+        roots: clamp(p.d[2]),
+        curiosity: clamp(p.d[3]),
+        drive: clamp(p.d[4]),
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function compareVibes(
+  mine: VibeCardSnapshot,
+  theirs: VibeCardSnapshot,
+  language: SupportedLanguage,
+): VibeCompareResult {
+  const keys: VibeDimensionId[] = ['spark', 'calm', 'roots', 'curiosity', 'drive'];
+  let totalDiff = 0;
+  let strongestMatch: VibeDimensionId = 'spark';
+  let bestCombined = -1;
+
+  for (const k of keys) {
+    const a = mine.scores[k] ?? 50;
+    const b = theirs.scores[k] ?? 50;
+    totalDiff += Math.abs(a - b);
+    const closeness = 100 - Math.abs(a - b) + (a + b) * 0.25;
+    if (closeness > bestCombined) {
+      bestCombined = closeness;
+      strongestMatch = k;
+    }
+  }
+
+  const avgDiff = totalDiff / keys.length;
+  const resonance = Math.max(58, Math.min(99, Math.round(98 - avgDiff * 0.72)));
+  const matchLabel = VIBE_DIMENSION_META[strongestMatch].label[language];
+  const summary =
+    language === 'ckb'
+      ? `تۆ و ${theirs.userName} بە تایبەتی لە «${matchLabel}»دا هاوئاهەنگیتان هەیە و دۆڵەکانتان وزەیەکی هاوسەنگ دەبەخشن.`
+      : `You and ${theirs.userName} align most closely in ${matchLabel}, bringing balanced mountain energy together.`;
+
+  return { resonance, friend: theirs, strongestMatch, summary };
 }
 
 // --- Screen text for these features --------------------------------------------
@@ -829,6 +968,18 @@ export const COMPANION_STRINGS = {
   discussWithCompanion: { ckb: 'لەگەڵ {name} باسی بکە', en: 'Talk about this' },
   storyEyebrow: { ckb: 'چیرۆکی دۆڵەکەی {name}', en: '{name}’s Valley Story' },
   storyReplyBtn: { ckb: 'وەڵامی چیرۆک بدەرەوە', en: 'Talk About Story' },
+  autoPlanToast: { ckb: 'لە پلان و لیستەکانتدا تۆمار کرا', en: 'Updated Plans & Lists from chat' },
+  storyChapterLabel: { ckb: 'بەشی {n} لە {total}', en: 'Chapter {n} of {total}' },
+  storyKeepsakesLabel: { ckb: 'یادگاری چیرۆکەکان: {n}', en: 'Story keepsakes: {n}' },
+  vibeTabCard: { ckb: 'کارتەکەم', en: 'My Card' },
+  vibeTabCompare: { ckb: 'بەراورد لەگەڵ هاوڕێ', en: 'Compare' },
+  vibeShareCodeLabel: { ckb: 'کۆدی کەسایەتییەکەت', en: 'Your Vibe Code' },
+  copyVibeCode: { ckb: 'کۆپیکردنی کۆد', en: 'Copy Vibe Code' },
+  vibeCodeCopied: { ckb: 'کۆد کۆپی کرا!', en: 'Vibe Code copied!' },
+  friendCodePlaceholder: { ckb: 'کۆدی هاوڕێکەت لێرە دابنێ...', en: 'Paste a friend’s Vibe Code...' },
+  compareButton: { ckb: 'بەراوردکردن', en: 'Compare Vibes' },
+  invalidVibeCode: { ckb: 'کۆدەکە دروست نییە، تکایە بیپشکنەرەوە.', en: 'That Vibe Code looks invalid. Check it and try again.' },
+  resonanceLabel: { ckb: 'گونجاوی: {n}٪', en: 'Resonance: {n}%' },
 } satisfies Record<string, LocalizedText>;
 
 // --- Greeting and check-in text --------------------------------------------------

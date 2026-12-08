@@ -2,6 +2,7 @@ import {
   ChatMessage,
   Conversation,
   MemoryRecord,
+  PlanItem,
   SupportedLanguage,
   COMPANION,
   UserProfile,
@@ -13,6 +14,7 @@ import { newId, repo } from '../../db/index.js';
 import { buildCharacterSystemPrompt } from '../ai/promptBuilder.js';
 import { generateCompanionReply, ImageAttachment } from '../ai/gateway.js';
 import { extractMemories } from '../memory/extractor.js';
+import { extractPlanActions } from '../memory/planExtractor.js';
 import { recallMemories } from '../memory/recall.js';
 
 const HISTORY_FOR_REPLY = 30;
@@ -22,6 +24,7 @@ export interface ExchangeResult {
   userMessage: ChatMessage;
   assistantMessage: ChatMessage;
   createdMemories: MemoryRecord[];
+  updatedPlanItems?: PlanItem[];
   providerUsed: string;
 }
 
@@ -58,9 +61,14 @@ export async function runExchange(params: {
   };
 
   const companionName = companionNameFor(user, language);
-  const todayStory = storyOfDayFor(new Date().toISOString().slice(0, 10), language, companionName);
+  const todayStory = storyOfDayFor(
+    new Date().toISOString().slice(0, 10),
+    language,
+    companionName,
+    user.storyChapter ?? 0,
+  );
 
-  const [result, extracted] = await Promise.all([
+  const [result, extracted, planExtraction] = await Promise.all([
     generateCompanionReply({
       systemPrompt: buildCharacterSystemPrompt({
         character,
@@ -89,6 +97,12 @@ export async function runExchange(params: {
           userName: user.displayName,
           characterName: companionNameFor(user, language),
         }),
+    extractPlanActions({
+      userMessage: content,
+      existingPlans: user.planItems ?? [],
+      language,
+      userName: user.displayName,
+    }),
   ]);
 
   // Strictly after the user message, so ordering by time is always correct.
@@ -120,6 +134,10 @@ export async function runExchange(params: {
   }));
   await repo().createMemories(createdMemories);
 
+  if (planExtraction.changed) {
+    await repo().updateUser(user.id, { planItems: planExtraction.next });
+  }
+
   await repo().logEvent({
     userId: user.id,
     eventName: 'message_exchanged',
@@ -129,8 +147,16 @@ export async function runExchange(params: {
       provider: result.providerUsed,
       hasImage: Boolean(image),
       memoriesCreated: createdMemories.length,
+      plansAdded: planExtraction.addedCount,
+      plansCompleted: planExtraction.completedCount,
     },
   });
 
-  return { userMessage, assistantMessage, createdMemories, providerUsed: result.providerUsed };
+  return {
+    userMessage,
+    assistantMessage,
+    createdMemories,
+    ...(planExtraction.changed ? { updatedPlanItems: planExtraction.next } : {}),
+    providerUsed: result.providerUsed,
+  };
 }

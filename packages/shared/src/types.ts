@@ -56,6 +56,26 @@ export interface CompanionStory {
   title: string;
   body: string;
   question: string;
+  chapter?: number;
+  totalChapters?: number;
+  keepsakeEmoji?: string;
+  keepsakeName?: string;
+  unlockedCount?: number;
+}
+
+export interface VibeCardSnapshot {
+  userName: string;
+  companionName: string;
+  archetype?: string;
+  spiritColor: SpiritColorId;
+  scores: Record<VibeDimensionId, number>;
+}
+
+export interface VibeCompareResult {
+  resonance: number;
+  friend: VibeCardSnapshot;
+  strongestMatch: VibeDimensionId;
+  summary: string;
 }
 
 export interface LocalizedText {
@@ -88,6 +108,10 @@ export interface UserProfile {
   placedProps?: PlacedValleyProp[];
   /** Tolan-style structured Plans, Goals & Lists synced across devices. */
   planItems?: PlanItem[];
+  /** Number of Zagros Valley story chapters unlocked by the user. */
+  storyChapter?: number;
+  /** Last local day (YYYY-MM-DD) the user discussed a story chapter. */
+  storyLastDay?: string;
   /** Local hour (0-23) for the daily check-in. */
   checkinHour: number;
   createdAt: string;

@@ -60,7 +60,7 @@ export function useLiveVoice({
   token: string | null;
   language: SupportedLanguage;
   conversationId?: string | null;
-  onTurnSaved?: (conversationId?: string) => void;
+  onTurnSaved?: (conversationId?: string, planUpdated?: boolean) => void;
 }) {
   const [state, setState] = useState<LiveVoiceState>('idle');
   const [userTranscript, setUserTranscript] = useState('');
@@ -71,6 +71,9 @@ export function useLiveVoice({
   const wsRef = useRef<WebSocket | null>(null);
   const inputCtxRef = useRef<AudioContext | null>(null);
   const outputCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const analyserDataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
+  const inputLevelRef = useRef(0);
   const streamRef = useRef<MediaStream | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const nextStartTimeRef = useRef(0);
@@ -116,6 +119,9 @@ export function useLiveVoice({
       void outputCtxRef.current.close().catch(() => undefined);
       outputCtxRef.current = null;
     }
+    analyserRef.current = null;
+    analyserDataRef.current = null;
+    inputLevelRef.current = 0;
     if (wsRef.current) {
       try {
         wsRef.current.close();
@@ -154,6 +160,13 @@ export function useLiveVoice({
       outputCtxRef.current = outputCtx;
       nextStartTimeRef.current = outputCtx.currentTime;
 
+      const analyser = outputCtx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.65;
+      analyser.connect(outputCtx.destination);
+      analyserRef.current = analyser;
+      analyserDataRef.current = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+
       const source = inputCtx.createMediaStreamSource(stream);
       const processor = inputCtx.createScriptProcessor(4096, 1, 1);
       processorRef.current = processor;
@@ -164,8 +177,15 @@ export function useLiveVoice({
       wsRef.current = ws;
 
       processor.onaudioprocess = (e) => {
+        const samples = e.inputBuffer.getChannelData(0);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i += 8) {
+          sum += samples[i] * samples[i];
+        }
+        const rms = Math.sqrt(sum / Math.max(1, samples.length / 8));
+        inputLevelRef.current = Math.min(1, rms * 5.5);
         if (!readyRef.current || ws.readyState !== WebSocket.OPEN) return;
-        const base64 = float32ToPcm16Base64(e.inputBuffer.getChannelData(0));
+        const base64 = float32ToPcm16Base64(samples);
         ws.send(JSON.stringify({ audio: base64 }));
       };
 
@@ -177,6 +197,7 @@ export function useLiveVoice({
             text?: string;
             audio?: string;
             conversationId?: string;
+            planUpdated?: boolean;
           };
           if (msg.type === 'ready') {
             readyRef.current = true;
@@ -197,7 +218,11 @@ export function useLiveVoice({
             buf.getChannelData(0).set(samples);
             const node = outputCtxRef.current.createBufferSource();
             node.buffer = buf;
-            node.connect(outputCtxRef.current.destination);
+            if (analyserRef.current) {
+              node.connect(analyserRef.current);
+            } else {
+              node.connect(outputCtxRef.current.destination);
+            }
             const startAt = Math.max(
               outputCtxRef.current.currentTime,
               nextStartTimeRef.current,
@@ -219,7 +244,7 @@ export function useLiveVoice({
             turnFinishedRef.current = true;
             setUserTranscript('');
           } else if (msg.type === 'turnSaved') {
-            onTurnSavedRef.current?.(msg.conversationId);
+            onTurnSavedRef.current?.(msg.conversationId, msg.planUpdated);
           } else if (msg.type === 'error') {
             setState('error');
           }
@@ -243,15 +268,33 @@ export function useLiveVoice({
     }
   }, [clearPlayback, conversationId, language, stop, token]);
 
+  const getVoiceLevel = useCallback((): number => {
+    if (state === 'speaking' && analyserRef.current && analyserDataRef.current) {
+      analyserRef.current.getByteTimeDomainData(analyserDataRef.current);
+      let sum = 0;
+      const arr = analyserDataRef.current;
+      for (let i = 0; i < arr.length; i++) {
+        const centered = (arr[i] - 128) / 128;
+        sum += centered * centered;
+      }
+      return Math.min(1, Math.sqrt(sum / arr.length) * 4.5);
+    }
+    if (state === 'listening') {
+      return inputLevelRef.current;
+    }
+    return 0;
+  }, [state]);
+
   return useMemo(
     () => ({
       active: state !== 'idle',
       state,
       userTranscript,
       assistantTranscript,
+      getVoiceLevel,
       start,
       stop,
     }),
-    [assistantTranscript, start, state, stop, userTranscript],
+    [assistantTranscript, getVoiceLevel, start, state, stop, userTranscript],
   );
 }

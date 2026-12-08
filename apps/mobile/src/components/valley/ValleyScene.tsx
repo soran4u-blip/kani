@@ -45,6 +45,8 @@ export interface ValleySceneProps {
   onPropPress?: (id: ValleyPropId) => void;
   spiritPulseTick?: number;
   vitality?: number;
+  storyChapters?: number;
+  getVoiceLevel?: () => number;
 }
 
 type Press = (e: { stopPropagation: () => void }) => void;
@@ -769,6 +771,52 @@ function VitalityWisps({ vitality }: { vitality: number }) {
   );
 }
 
+const KEEPSAKE_COLORS = ['#E85D75', '#DFB158', '#5D9C7E', '#FFE488', '#F28F52', '#7BA1C7'];
+
+function StoryKeepsakes({ chapters }: { chapters: number }) {
+  const count = Math.min(6, Math.max(0, chapters));
+  const gemsRef = useRef<Group>(null);
+  useFrame(({ clock }) => {
+    if (!gemsRef.current) return;
+    const t = clock.getElapsedTime();
+    gemsRef.current.rotation.y = t * 0.45;
+    gemsRef.current.children.forEach((child, i) => {
+      child.position.y = 0.48 + Math.sin(t * 1.8 + i * 1.1) * 0.06;
+    });
+  });
+
+  if (count === 0) return null;
+  return (
+    <group position={[-1.55, 0, 1.45]}>
+      <mesh position={[0, 0.14, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.16, 0.21, 0.28, 7]} />
+        <meshStandardMaterial color="#9E978B" flatShading roughness={0.92} />
+      </mesh>
+      <mesh position={[0, 0.29, 0]} castShadow>
+        <cylinderGeometry args={[0.19, 0.17, 0.04, 7]} />
+        <meshStandardMaterial color="#C8AE7D" roughness={0.5} metalness={0.35} />
+      </mesh>
+      <group ref={gemsRef}>
+        {Array.from({ length: count }, (_, i) => {
+          const angle = (i / count) * Math.PI * 2;
+          const r = count === 1 ? 0 : 0.18;
+          return (
+            <mesh key={i} position={[Math.cos(angle) * r, 0.48, Math.sin(angle) * r]}>
+              <octahedronGeometry args={[0.055, 0]} />
+              <meshStandardMaterial
+                color={KEEPSAKE_COLORS[i % KEEPSAKE_COLORS.length]}
+                emissive={KEEPSAKE_COLORS[i % KEEPSAKE_COLORS.length]}
+                emissiveIntensity={0.65}
+                roughness={0.25}
+              />
+            </mesh>
+          );
+        })}
+      </group>
+    </group>
+  );
+}
+
 export function ValleyScene({
   season,
   time,
@@ -790,6 +838,8 @@ export function ValleyScene({
   onPropPress,
   spiritPulseTick = 0,
   vitality = 0,
+  storyChapters = 0,
+  getVoiceLevel,
 }: ValleySceneProps) {
   const p = paletteFor(season, time);
   const world = useRef<Group>(null);
@@ -897,12 +947,14 @@ export function ValleyScene({
         })}
 
         <VitalityWisps vitality={vitality} />
+        <StoryKeepsakes chapters={storyChapters} />
 
         <MountainSpirit
           mood={mood}
           accessory={accessory}
           spiritColor={spiritColor}
           pulseTick={spiritPulseTick}
+          getVoiceLevel={getVoiceLevel}
           position={[0, 0, 1.2]}
           onPress={onSpiritPress}
         />

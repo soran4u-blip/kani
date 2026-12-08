@@ -179,7 +179,9 @@ interface AppContextValue {
   /** Writes a journal entry about the current conversation. False if it could not. */
   saveJournal: () => Promise<boolean>;
   hasUnsavedChatForDiary: boolean;
-  syncAfterLiveTurn: (conversationId?: string) => void;
+  planSyncTick: number;
+  advanceStoryChapter: () => Promise<void>;
+  syncAfterLiveTurn: (conversationId?: string, planUpdated?: boolean) => void;
   voiceStatus: VoiceStatus | null;
   /** Turns a recording into text, or null when speech to text is not available. */
   transcribe: (recording: Recording) => Promise<string | null>;
@@ -225,6 +227,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [today, setToday] = useState<TodayResponse | null>(null);
   const [journal, setJournal] = useState<JournalEntry[]>([]);
   const [hasUnsavedChatForDiary, setHasUnsavedChatForDiary] = useState(false);
+  const [planSyncTick, setPlanSyncTick] = useState(0);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus | null>(null);
   const [speakReplies, setSpeakReplies] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -629,7 +632,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       earned: earnedDecorations(stats),
       next: nextDecoration(stats),
       quests,
-      story: storyOfDayFor(day, language, companionNameFor(user, language)),
+      story: storyOfDayFor(
+        day,
+        language,
+        companionNameFor(user, language),
+        user?.storyChapter ?? 0,
+      ),
       dimensions: computeVibeDimensions({
         archetype: user?.readingArchetype,
         stats,
@@ -721,9 +729,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const syncAfterLiveTurn = (savedConversationId?: string) => {
+  const advanceStoryChapter = async () => {
+    const day = localDay(new Date());
+    if (token) {
+      try {
+        const res = await api.storyReply(token, { day, language });
+        setUser(res.user);
+        setToday((prev) => (prev ? { ...prev, story: res.story } : prev));
+        return;
+      } catch {
+        // fallback below
+      }
+    }
+    if (user && user.storyLastDay !== day) {
+      const nextCount = (user.storyChapter ?? 0) + 1;
+      const nextUser = { ...user, storyChapter: nextCount, storyLastDay: day };
+      setUser(nextUser);
+      setToday((prev) =>
+        prev
+          ? {
+              ...prev,
+              story: storyOfDayFor(day, language, companionNameFor(nextUser, language), nextCount),
+            }
+          : prev,
+      );
+    }
+  };
+
+  const syncAfterLiveTurn = (savedConversationId?: string, planUpdated?: boolean) => {
     setHasUnsavedChatForDiary(true);
     void loadToday();
+    if (planUpdated && token) {
+      api
+        .me(token)
+        .then((res) => {
+          setUser(res.user);
+          if (Array.isArray(res.user.planItems)) {
+            setPlanItems(res.user.planItems);
+            AsyncStorage.setItem(
+              STORAGE_KEYS.planItems,
+              JSON.stringify(res.user.planItems),
+            ).catch(() => undefined);
+          }
+          setPlanSyncTick((n) => n + 1);
+        })
+        .catch(() => undefined);
+    }
     const targetConvId = savedConversationId ?? conversationRef.current?.id;
     if (token && targetConvId) {
       api
@@ -940,6 +991,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             setMemories((prev) => [...res.createdMemories, ...prev]);
             setLastPlantedMemory(res.createdMemories[0]);
           }
+          if (Array.isArray(res.updatedPlanItems)) {
+            setPlanItems(res.updatedPlanItems);
+            AsyncStorage.setItem(
+              STORAGE_KEYS.planItems,
+              JSON.stringify(res.updatedPlanItems),
+            ).catch(() => undefined);
+            if (user) setUser({ ...user, planItems: res.updatedPlanItems });
+            setPlanSyncTick((n) => n + 1);
+          }
           void loadToday();
           if (speakReplies) speak(res.assistantMessage.content);
           return;
@@ -1130,6 +1190,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       loadJournal,
       saveJournal,
       hasUnsavedChatForDiary,
+      planSyncTick,
+      advanceStoryChapter,
       syncAfterLiveTurn,
       voiceStatus,
       transcribe,
@@ -1143,6 +1205,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       today,
       journal,
       hasUnsavedChatForDiary,
+      planSyncTick,
       voiceStatus,
       speakReplies,
       speaking,

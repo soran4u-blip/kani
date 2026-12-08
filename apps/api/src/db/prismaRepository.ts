@@ -47,6 +47,8 @@ const toUser = (u: UserRow): UserProfile => ({
   spiritColor: (u.spiritColor as SpiritColorId | null) ?? undefined,
   placedProps: Array.isArray(u.placedProps) ? (u.placedProps as unknown as PlacedValleyProp[]) : undefined,
   planItems: Array.isArray(u.planItems) ? (u.planItems as unknown as PlanItem[]) : undefined,
+  storyChapter: u.storyChapter ?? 0,
+  storyLastDay: u.storyLastDay ?? undefined,
   checkinHour: u.checkinHour,
   createdAt: iso(u.createdAt),
 });
@@ -145,6 +147,8 @@ export class PrismaRepository implements Repository {
         planItems: user.planItems
           ? (user.planItems as unknown as Prisma.InputJsonValue)
           : undefined,
+        storyChapter: user.storyChapter ?? 0,
+        storyLastDay: user.storyLastDay,
         checkinHour: user.checkinHour,
         createdAt: new Date(user.createdAt),
       },

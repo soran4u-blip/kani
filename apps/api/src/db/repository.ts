@@ -33,6 +33,8 @@ export type UserPatch = Partial<
     | 'spiritColor'
     | 'placedProps'
     | 'planItems'
+    | 'storyChapter'
+    | 'storyLastDay'
     | 'checkinHour'
   >
 > & {

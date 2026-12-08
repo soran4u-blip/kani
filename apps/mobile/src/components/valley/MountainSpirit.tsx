@@ -10,6 +10,7 @@ interface Props {
   accessory?: SpiritAccessoryId;
   spiritColor?: SpiritColorId;
   pulseTick?: number;
+  getVoiceLevel?: () => number;
   position?: [number, number, number];
   onPress?: () => void;
 }
@@ -39,6 +40,7 @@ export function MountainSpirit({
   accessory = 'none',
   spiritColor = 'sage',
   pulseTick = 0,
+  getVoiceLevel,
   position = [0, 0, 0],
   onPress,
 }: Props) {
@@ -64,7 +66,8 @@ export function MountainSpirit({
   const cheekR = useRef<MeshStandardMaterial>(null);
   const scarfTail = useRef<Mesh>(null);
   const charmOrb = useRef<Group>(null);
-  const pulse = useRef(0);
+  const pulse = useRef(0.85);
+  const smoothVoice = useRef(0);
 
   useEffect(() => {
     if (pulseTick && pulseTick > 0) {
@@ -104,28 +107,33 @@ export function MountainSpirit({
     let mouthOpenScale = 0.01;
     let smileScaleY = 0.36;
 
+    const rawVoice = getVoiceLevel ? getVoiceLevel() : 0;
+    smoothVoice.current += (rawVoice - smoothVoice.current) * Math.min(1, dt * 18);
+    const v = smoothVoice.current;
+
     if (mood === 'speaking') {
-      bodySquash = 1 + Math.sin(t * 10) * 0.045;
-      headBob = Math.sin(t * 10) * 0.025;
-      glowStrength = 0.92 + Math.abs(Math.sin(t * 7)) * 0.28;
-      cheekOpacity = 0.68;
-      armLRotZ = 0.45 + Math.sin(t * 6.5) * 0.24;
-      armRRotZ = -0.45 - Math.cos(t * 6.5) * 0.24;
-      mouthOpenScale = 0.35 + Math.abs(Math.sin(t * 12)) * 0.65;
-      smileScaleY = 0.12;
-      browLift = 0.012;
+      const talkDrive = v > 0.02 ? v : 0.35 + Math.abs(Math.sin(t * 11)) * 0.45;
+      bodySquash = 1 + Math.sin(t * 9) * 0.025 + talkDrive * 0.04;
+      headBob = Math.sin(t * 9) * 0.014 + talkDrive * 0.028;
+      glowStrength = 0.85 + talkDrive * 0.48;
+      cheekOpacity = 0.6 + talkDrive * 0.2;
+      armLRotZ = 0.42 + Math.sin(t * 6.5) * 0.18 + talkDrive * 0.25;
+      armRRotZ = -0.42 - Math.cos(t * 6.5) * 0.18 - talkDrive * 0.25;
+      mouthOpenScale = 0.18 + talkDrive * 1.1;
+      smileScaleY = 0.14;
+      browLift = 0.01 + talkDrive * 0.015;
     } else if (mood === 'listening') {
-      tilt = 0.14;
-      headTiltX = -0.06;
+      tilt = 0.14 + v * 0.08;
+      headTiltX = -0.06 - v * 0.05;
       lookY = 0.06;
-      glowStrength = 0.78;
-      cheekOpacity = 0.56;
+      glowStrength = 0.78 + v * 0.32;
+      cheekOpacity = 0.56 + v * 0.14;
       armLRotZ = 0.14;
       armRRotZ = -0.14;
-      browLift = 0.022;
+      browLift = 0.022 + v * 0.012;
       browTilt = 0.16;
-      mouthOpenScale = 0.22;
-      smileScaleY = 0.24;
+      mouthOpenScale = 0.2;
+      smileScaleY = 0.26;
     } else if (mood === 'thinking') {
       tilt = -0.1;
       headTiltX = -0.14;

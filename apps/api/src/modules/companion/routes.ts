@@ -107,7 +107,7 @@ companionRouter.get(
       energyReward: DAILY_QUEST_COPY[id].reward,
     }));
 
-    const story = storyOfDayFor(day, language, companionName);
+    const story = storyOfDayFor(day, language, companionName, user.storyChapter ?? 0);
     const dimensions = computeVibeDimensions({
       archetype: user.readingArchetype,
       stats,
@@ -307,5 +307,53 @@ companionRouter.post(
     }
     await repo().logEvent({ userId: user.id, eventName: 'journal_written' });
     res.status(201).json({ entry });
+  }),
+);
+
+const storyReplySchema = z.object({
+  day: daySchema.optional(),
+  language: languageSchema.default('ckb'),
+});
+
+/** Unlocks the next Zagros story chapter (up to 1 chapter per local day) when discussed. */
+companionRouter.post(
+  '/story-reply',
+  asyncHandler<AuthenticatedRequest>(async (req, res) => {
+    const parsed = storyReplySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid story reply payload' });
+      return;
+    }
+
+    const user = await repo().getUser(req.auth!.userId);
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    const day = parsed.data.day ?? new Date().toISOString().slice(0, 10);
+    const language = parsed.data.language;
+    const currentChapter = user.storyChapter ?? 0;
+    const shouldAdvance = user.storyLastDay !== day;
+    const nextChapter = shouldAdvance ? currentChapter + 1 : currentChapter;
+
+    const updatedUser = shouldAdvance
+      ? ((await repo().updateUser(user.id, {
+          storyChapter: nextChapter,
+          storyLastDay: day,
+        })) ?? user)
+      : user;
+
+    if (shouldAdvance) {
+      await repo().logEvent({
+        userId: user.id,
+        eventName: 'story_discussed',
+        metadata: { chapter: nextChapter, day },
+      });
+    }
+
+    const companionName = companionNameFor(updatedUser, language);
+    const story = storyOfDayFor(day, language, companionName, updatedUser.storyChapter ?? nextChapter);
+    res.json({ user: updatedUser, story, advanced: shouldAdvance });
   }),
 );

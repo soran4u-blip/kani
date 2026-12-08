@@ -101,6 +101,8 @@ export function WorldScreen() {
     loadJournal,
     saveJournal,
     hasUnsavedChatForDiary,
+    planSyncTick,
+    advanceStoryChapter,
     syncAfterLiveTurn,
     voiceStatus,
     transcribe,
@@ -243,6 +245,13 @@ export function WorldScreen() {
   useEffect(() => {
     if (hasUnsavedChatForDiary) setDismissedDiaryPrompt(false);
   }, [hasUnsavedChatForDiary]);
+
+  useEffect(() => {
+    if (planSyncTick > 0) {
+      flash(s.autoPlanToast[language]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planSyncTick]);
 
   const stats = useMemo(
     () =>
@@ -435,6 +444,8 @@ export function WorldScreen() {
           placedProps={placedProps}
           spiritPulseTick={spiritPulseTick}
           vitality={vitality}
+          storyChapters={user?.storyChapter ?? today?.story?.unlockedCount ?? 0}
+          getVoiceLevel={live.getVoiceLevel}
           resetTick={cameraResetTick}
           onCameraMoved={setCameraMoved}
           onSpiritPress={() => {
@@ -983,10 +994,18 @@ export function WorldScreen() {
                 {today?.story && (
                   <View style={styles.storySection}>
                     <Text style={[styles.storyMeta, isRTL && styles.rtlText]} numberOfLines={1}>
-                      {s.storyEyebrow[language].replace('{name}', companionName)} · {today.story.title}
+                      {s.storyEyebrow[language].replace('{name}', companionName)}
+                      {today.story.chapter && today.story.totalChapters
+                        ? ` · ${s.storyChapterLabel[language]
+                            .replace('{n}', String(today.story.chapter))
+                            .replace('{total}', String(today.story.totalChapters))}`
+                        : ''}
+                      {today.story.keepsakeEmoji && today.story.keepsakeName
+                        ? ` · ${today.story.keepsakeEmoji} ${today.story.keepsakeName}`
+                        : ''}
                     </Text>
                     <Text style={[styles.storyBody, isRTL && styles.rtlText]} numberOfLines={2}>
-                      {today.story.body}
+                      {today.story.title}: {today.story.body}
                     </Text>
                     <View style={[styles.storyActions, isRTL && styles.rowRtl]}>
                       <TouchableOpacity
@@ -998,6 +1017,7 @@ export function WorldScreen() {
                               ? `چیرۆکەکەت زۆر سەرنجڕاکێش بوو («${story.title}»). ${story.question}`
                               : `Tell me more about your story "${story.title}" — ${story.question}`;
                           setTalkMode(false);
+                          void advanceStoryChapter();
                           void openChat().then(() => sendChatMessage(prompt));
                         }}
                       >
