@@ -19,10 +19,10 @@ interface Props {
  */
 export function SpiritView({ size = 'lg', mood = 'idle' }: Props) {
   const box = SIZES[size];
-  // Camera framing for the new softer proportions (bigger head, lower center of mass).
+  // The camera looks at the origin; the spirit is moved so the part to show sits there.
   const camera =
     size === 'sm'
-      ? { position: [0, 0.35, 1.9] as [number, number, number], fov: 38 }
+      ? { position: [0, 0.12, 1.9] as [number, number, number], fov: 38 }
       : { position: [0, 0.55, 3.15] as [number, number, number], fov: 38 };
 
   return (
@@ -32,8 +32,10 @@ export function SpiritView({ size = 'lg', mood = 'idle' }: Props) {
           <ambientLight intensity={0.95} />
           <directionalLight position={[2.2, 4.2, 3]} intensity={1.55} />
           <directionalLight position={[-1.5, 2, -1]} intensity={0.35} />
-          {/* Spirit floats ~0.55 above origin; shift down so it sits centred. */}
-          <MountainSpirit mood={mood} position={[0, -0.55, 0]} />
+          {/* The spirit floats 0.55 above its group and its head centre is 0.42 above
+              that. Small views centre the face; large ones centre the whole spirit,
+              shadow included. */}
+          <MountainSpirit mood={mood} position={[0, size === 'sm' ? -0.97 : -0.75, 0]} />
         </Canvas>
       </SceneBoundary>
     </View>

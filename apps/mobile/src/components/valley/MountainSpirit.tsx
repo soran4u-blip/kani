@@ -10,9 +10,9 @@ interface Props {
 }
 
 /**
- * Hawrê v2 — soft, round, Tolan-inspired mountain-spring spirit.
+ * Hawrê v2 — soft, round mountain-spring spirit.
  *
- * Design goals (inspired by Tolan):
+ * Design goals:
  * - Big head / small body proportions so it reads as cute and friendly
  * - Large expressive eyes with highlights
  * - Soft rounded shapes, warm glowing core
@@ -42,27 +42,27 @@ export function MountainSpirit({ mood, position = [0, 0, 0], onPress }: Props) {
     let headBob = 0;
     let tilt = 0;
     let lookY = 0;
-    let glowStrength = 0.85 + Math.sin(t * 1.1) * 0.12;
+    let glowStrength = 0.55 + Math.sin(t * 1.1) * 0.08;
     let cheekOpacity = 0.45;
 
     if (mood === 'speaking') {
       // Quick bounce while talking
       bodySquash = 1 + Math.sin(t * 11) * 0.05;
       headBob = Math.sin(t * 11) * 0.03;
-      glowStrength = 1.35 + Math.abs(Math.sin(t * 7)) * 0.4;
+      glowStrength = 0.85 + Math.abs(Math.sin(t * 7)) * 0.25;
       cheekOpacity = 0.7;
     } else if (mood === 'listening') {
       // Lean in, eyes a bit wider, soft glow
       tilt = 0.18;
       lookY = 0.08;
-      glowStrength = 1.15;
+      glowStrength = 0.75;
       cheekOpacity = 0.55;
     } else if (mood === 'celebrate') {
       // Happy hop
       y += Math.abs(Math.sin(t * 5.5)) * 0.32;
       bodySquash = 1 - Math.abs(Math.cos(t * 5.5)) * 0.08;
       headBob = Math.sin(t * 5.5) * 0.05;
-      glowStrength = 1.7;
+      glowStrength = 1.05;
       cheekOpacity = 0.85;
     } else {
       // Idle: gentle look-around
@@ -88,15 +88,15 @@ export function MountainSpirit({ mood, position = [0, 0, 0], onPress }: Props) {
     if (mood === 'idle') {
       const px = Math.sin(t * 0.6) * 0.012;
       const py = Math.cos(t * 0.45) * 0.008;
-      leftPupil.current?.position.set(-0.09 + px, 0.02 + py, 0.12);
-      rightPupil.current?.position.set(0.09 + px, 0.02 + py, 0.12);
+      leftPupil.current?.position.set(-0.13 + px, 0.03 + py, 0.43);
+      rightPupil.current?.position.set(0.13 + px, 0.03 + py, 0.43);
     } else {
-      leftPupil.current?.position.set(-0.09, 0.02, 0.12);
-      rightPupil.current?.position.set(0.09, 0.02, 0.12);
+      leftPupil.current?.position.set(-0.13, 0.03, 0.43);
+      rightPupil.current?.position.set(0.13, 0.03, 0.43);
     }
 
     if (core.current) core.current.emissiveIntensity = glowStrength;
-    if (glow.current) glow.current.intensity = glowStrength * 0.55;
+    if (glow.current) glow.current.intensity = glowStrength * 0.3;
     if (cheekL.current) cheekL.current.opacity = cheekOpacity;
     if (cheekR.current) cheekR.current.opacity = cheekOpacity;
   });
@@ -126,7 +126,8 @@ export function MountainSpirit({ mood, position = [0, 0, 0], onPress }: Props) {
         <meshBasicMaterial color="#000000" transparent opacity={0.12} />
       </mesh>
 
-      <group ref={body} onClick={handlePress}>
+      <group ref={root} onClick={handlePress}>
+      <group ref={body}>
         {/* ---- Body (rounded pear) ---- */}
         <mesh position={[0, 0.18, 0]} castShadow>
           <sphereGeometry args={[0.38, 20, 16]} />
@@ -139,8 +140,9 @@ export function MountainSpirit({ mood, position = [0, 0, 0], onPress }: Props) {
         </mesh>
 
         {/* Glowing heart / core */}
-        <mesh position={[0, 0.22, 0.28]}>
-          <sphereGeometry args={[0.09, 12, 12]} />
+        {/* Sits on the chest below the head, so its light does not wash out the face. */}
+        <mesh position={[0, 0.12, 0.33]}>
+          <sphereGeometry args={[0.07, 12, 12]} />
           <meshStandardMaterial
             ref={core}
             color={MOOD_GLOW[mood]}
@@ -151,10 +153,10 @@ export function MountainSpirit({ mood, position = [0, 0, 0], onPress }: Props) {
         </mesh>
         <pointLight
           ref={glow}
-          position={[0, 0.22, 0.45]}
+          position={[0, 0.08, 0.5]}
           color={MOOD_GLOW[mood]}
-          distance={1.6}
-          intensity={0.55}
+          distance={0.9}
+          intensity={0.3}
         />
 
         {/* ---- Head (big, soft) ---- */}
@@ -186,40 +188,40 @@ export function MountainSpirit({ mood, position = [0, 0, 0], onPress }: Props) {
 
           {/* ---- Eyes (large, friendly) ---- */}
           {/* Eye whites */}
-          <mesh ref={leftEye} position={[-0.14, 0.04, 0.34]}>
+          <mesh ref={leftEye} position={[-0.14, 0.04, 0.36]}>
             <sphereGeometry args={[0.11, 14, 12]} />
             <meshStandardMaterial color={EYE_WHITE} roughness={0.25} />
           </mesh>
-          <mesh ref={rightEye} position={[0.14, 0.04, 0.34]}>
+          <mesh ref={rightEye} position={[0.14, 0.04, 0.36]}>
             <sphereGeometry args={[0.11, 14, 12]} />
             <meshStandardMaterial color={EYE_WHITE} roughness={0.25} />
           </mesh>
 
           {/* Pupils */}
-          <mesh ref={leftPupil} position={[-0.09, 0.02, 0.12]}>
-            <sphereGeometry args={[0.055, 12, 10]} />
+          <mesh ref={leftPupil} position={[-0.13, 0.03, 0.43]}>
+            <sphereGeometry args={[0.05, 12, 10]} />
             <meshStandardMaterial color={PUPIL} roughness={0.2} />
           </mesh>
-          <mesh ref={rightPupil} position={[0.09, 0.02, 0.12]}>
-            <sphereGeometry args={[0.055, 12, 10]} />
+          <mesh ref={rightPupil} position={[0.13, 0.03, 0.43]}>
+            <sphereGeometry args={[0.05, 12, 10]} />
             <meshStandardMaterial color={PUPIL} roughness={0.2} />
           </mesh>
 
           {/* Eye highlights */}
-          <mesh position={[-0.11, 0.06, 0.42]}>
+          <mesh position={[-0.11, 0.075, 0.485]}>
             <sphereGeometry args={[0.028, 8, 8]} />
             <meshBasicMaterial color="#FFFFFF" />
           </mesh>
-          <mesh position={[0.17, 0.06, 0.42]}>
+          <mesh position={[0.17, 0.075, 0.485]}>
             <sphereGeometry args={[0.028, 8, 8]} />
             <meshBasicMaterial color="#FFFFFF" />
           </mesh>
           {/* Tiny secondary highlights */}
-          <mesh position={[-0.16, 0.0, 0.41]}>
+          <mesh position={[-0.15, 0.005, 0.478]}>
             <sphereGeometry args={[0.012, 6, 6]} />
             <meshBasicMaterial color="#FFFFFF" />
           </mesh>
-          <mesh position={[0.12, 0.0, 0.41]}>
+          <mesh position={[0.13, 0.005, 0.478]}>
             <sphereGeometry args={[0.012, 6, 6]} />
             <meshBasicMaterial color="#FFFFFF" />
           </mesh>
@@ -247,11 +249,12 @@ export function MountainSpirit({ mood, position = [0, 0, 0], onPress }: Props) {
           </mesh>
 
           {/* Tiny soft mouth (subtle smile) */}
-          <mesh position={[0, -0.12, 0.38]} rotation={[0.2, 0, 0]} scale={[1, 0.35, 0.6]}>
+          <mesh position={[0, -0.1, 0.405]} rotation={[0.2, 0, Math.PI]} scale={[1, 0.35, 0.6]}>
             <torusGeometry args={[0.06, 0.012, 6, 12, Math.PI]} />
             <meshStandardMaterial color="#5A6B60" roughness={0.6} />
           </mesh>
         </group>
+      </group>
       </group>
     </group>
   );

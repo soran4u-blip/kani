@@ -3,7 +3,8 @@ export const colors = {
   surface: '#FFFFFF',
   surfaceSoft: '#F0E9DE',
   primary: '#2F6B5A',     // deep teal-green (matches new themeColor)
-  secondary: '#E8A87C',   // warm peach accent
+  secondary: '#9C5226',   // terracotta: readable on cream and white (5:1)
+  peach: '#E8A87C',       // light accent for fills and decoration, not text
   gold: '#E0B35A',
   text: '#1F2A25',
   textMuted: '#5E6B64',
