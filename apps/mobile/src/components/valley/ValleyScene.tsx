@@ -326,6 +326,57 @@ function ValleyGrass({ p }: { p: ValleyPalette }) {
   );
 }
 
+const MEADOW_BLOOMS: Array<[number, number, number, number]> = [
+  [-4.25, 0.03, 1.45, 0.85],
+  [-3.75, 0.03, 2.05, 0.68],
+  [4.05, 0.03, 1.55, 0.78],
+  [4.42, 0.03, 2.2, 0.92],
+];
+
+function MeadowBlooms({ p }: { p: ValleyPalette }) {
+  const bloomRef = useRef<Group>(null);
+  const petalColor = p.blossoms ? '#F3B8C8' : p.snowCaps ? '#E7EEF3' : '#E9C86F';
+
+  useFrame(({ clock }) => {
+    if (!bloomRef.current) return;
+    const t = clock.getElapsedTime();
+    bloomRef.current.children.forEach((flower, i) => {
+      flower.rotation.z = Math.sin(t * 0.8 + i * 1.6) * 0.045;
+    });
+  });
+
+  return (
+    <group ref={bloomRef}>
+      {MEADOW_BLOOMS.map(([x, y, z, scale], i) => (
+        <group key={i} position={[x, y, z]} scale={scale}>
+          <mesh position={[0, 0.16, 0]}>
+            <cylinderGeometry args={[0.012, 0.018, 0.32, 5]} />
+            <meshStandardMaterial color={p.foliageSecondary} roughness={1} />
+          </mesh>
+          <mesh position={[-0.045, 0.12, 0.015]} rotation={[0, 0, -0.55]}>
+            <coneGeometry args={[0.045, 0.13, 5]} />
+            <meshStandardMaterial color={p.foliage} roughness={1} />
+          </mesh>
+          <mesh position={[0.045, 0.2, -0.01]} rotation={[0, 0, 0.55]}>
+            <coneGeometry args={[0.04, 0.12, 5]} />
+            <meshStandardMaterial color={p.foliage} roughness={1} />
+          </mesh>
+          {[-1, 0, 1].map((petal) => (
+            <mesh key={petal} position={[petal * 0.045, 0.34 + (petal === 0 ? 0.018 : 0), 0.015]}>
+              <sphereGeometry args={[0.038, 7, 6]} />
+              <meshStandardMaterial color={petalColor} roughness={0.82} />
+            </mesh>
+          ))}
+          <mesh position={[0, 0.35, 0.045]}>
+            <sphereGeometry args={[0.022, 7, 6]} />
+            <meshStandardMaterial color="#D99A45" roughness={0.72} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
 function Mountains({ p }: { p: ValleyPalette }) {
   return (
     <group>
@@ -985,6 +1036,7 @@ export function ValleyScene({
 
         <Mountains p={p} />
         <ValleyGrass p={p} />
+        <MeadowBlooms p={p} />
         <Stream p={p} season={season} />
         <House p={p} position={[-2.6, 0, -2.2]} />
         <TeaHouse p={p} position={[2.6, 0, -2.2]} />
