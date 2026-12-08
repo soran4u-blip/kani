@@ -1,0 +1,41 @@
+{
+  "name": "@kac/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "node scripts/android.mjs",
+    "ios": "expo run:ios",
+    "web": "expo start --web",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@expo/metro-runtime": "~5.0.4",
+    "@kac/shared": "*",
+    "@react-native-async-storage/async-storage": "2.1.2",
+    "@react-three/fiber": "^9.8.2",
+    "expo": "~53.0.9",
+    "expo-asset": "~11.1.7",
+    "expo-audio": "~0.4.9",
+    "expo-constants": "~17.1.8",
+    "expo-dev-client": "~5.2.4",
+    "expo-file-system": "~18.1.11",
+    "expo-gl": "~15.1.7",
+    "expo-notifications": "~0.31.5",
+    "expo-speech": "~13.1.7",
+    "expo-status-bar": "~2.2.3",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "react-native": "0.79.6",
+    "react-native-safe-area-context": "5.4.0",
+    "react-native-web": "^0.20.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@types/react": "~19.0.10",
+    "@types/three": "^0.180.0",
+    "typescript": "^5.7.3"
+  }
+}

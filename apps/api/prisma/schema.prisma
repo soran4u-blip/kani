@@ -1,0 +1,201 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                   String   @id @default(cuid())
+  email                String?  @unique
+  passwordHash         String?
+  displayName          String
+  preferredLanguage    String   @default("ckb")
+  isAdultVerified      Boolean  @default(false)
+  aiDisclosureAccepted Boolean  @default(false)
+  memoryPaused         Boolean  @default(false)
+  notificationsEnabled Boolean  @default(false)
+  selectedCharacterId  String?
+  readingArchetype     String?
+  onboardingCompleted  Boolean          @default(false)
+  /// The name the user gave their companion; null means its default name.
+  companionName        String?
+  /// Voice the user picked for spoken replies (see VOICE_OPTIONS in @kac/shared).
+  voiceId              String?
+  /// Local hour (0-23) for the daily check-in.
+  checkinHour          Int              @default(20)
+  /// Short profile of the user, rewritten by the nightly memory tidy.
+  profileSummary       String?
+  profileUpdatedAt     DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  conversations   Conversation[]
+  memories        MemoryRecord[]
+  journalEntries  JournalEntry[]
+  dailyMoments    DailyMoment[]
+  subscriptions   Subscription[]
+  reports         Report[]
+  consents        ConsentRecord[]
+  analyticsEvents AnalyticsEvent[]
+}
+
+model Character {
+  id                  String   @id
+  slug                String   @unique
+  avatarKey           String
+  isFreeTierAvailable Boolean  @default(false)
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  versions      CharacterVersion[]
+  conversations Conversation[]
+  memories      MemoryRecord[]
+}
+
+model CharacterVersion {
+  id                  String   @id @default(cuid())
+  characterId         String
+  version             Int
+  nameCkb             String
+  nameEn              String
+  taglineCkb          String
+  taglineEn           String
+  backgroundCkb       String
+  backgroundEn        String
+  soraniStyleGuide    String
+  knowledgeBoundaries Json
+  safetyBoundaries    Json
+  worldConfig         Json
+  createdAt           DateTime @default(now())
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([characterId, version])
+}
+
+model Conversation {
+  id          String   @id @default(cuid())
+  userId      String
+  characterId String
+  title       String
+  language    String   @default("ckb")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  messages  Message[]
+
+  @@index([userId, updatedAt])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  role           String
+  content        String
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model MemoryRecord {
+  id              String   @id @default(cuid())
+  userId          String
+  characterId     String
+  category        String   @default("note")
+  content         String
+  sourceMessageId String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([userId, characterId, createdAt])
+}
+
+model Subscription {
+  id                    String    @id @default(cuid())
+  userId                String
+  tier                  String    @default("free")
+  status                String    @default("active")
+  dailyMessageLimit     Int       @default(25)
+  voiceMinutesAllocated Int       @default(0)
+  currentPeriodEnd      DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Report {
+  id             String   @id @default(cuid())
+  userId         String
+  conversationId String?
+  messageId      String?
+  reason         String
+  details        String?
+  status         String   @default("open")
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ConsentRecord {
+  id          String   @id @default(cuid())
+  userId      String
+  consentType String
+  version     String   @default("1.0")
+  accepted    Boolean
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AnalyticsEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  eventName String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+/// A short entry the companion writes about a conversation, kept in the user's journal.
+model JournalEntry {
+  id             String   @id @default(cuid())
+  userId         String
+  conversationId String?
+  content        String
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// The daily line and activity shown on the home screen, one per user per local day.
+model DailyMoment {
+  id        String   @id @default(cuid())
+  userId    String
+  /// Local date, YYYY-MM-DD.
+  day       String
+  line      String
+  activity  String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
+}

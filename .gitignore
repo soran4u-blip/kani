@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.next/
+.expo/
+.env
+.env.local
+*.log
+*.tsbuildinfo
+prisma/dev.db
+
+# Generated native projects (Expo prebuild)
+apps/mobile/android/
+apps/mobile/ios/
